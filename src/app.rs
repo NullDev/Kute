@@ -1,7 +1,6 @@
 use crate::utils::config;
-use crate::{constants, handlers, modules, renderer, utils, window};
+use crate::{handlers, modules, renderer, utils, window};
 use cef::{rc::*, *};
-use discord_rich_presence::{DiscordIpc, DiscordIpcClient};
 use std::{
     env, fs, io, result,
     sync::{
@@ -200,8 +199,6 @@ pub fn hook_state() -> serde_json::Value {
 pub fn render_stats() -> Option<(u64, u64)> {
     Some((shared!(fps)?.load(Ordering::Relaxed), shared!(frame_ns)?.load(Ordering::Relaxed)))
 }
-
-pub static DISCORD: Mutex<Option<DiscordIpcClient>> = Mutex::new(None);
 
 static FLAGS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
@@ -492,9 +489,10 @@ wrap_browser_process_handler! {
             }
 
             if config("discordRPC", true) {
-                let mut client = DiscordIpcClient::new(constants::DISCORD_CLIENT_ID);
-                client.connect().ok();
-                *DISCORD.lock().unwrap() = Some(client);
+                modules::discord::start();
+            }
+            if config("matchmaker", true) {
+                modules::ping::refresh_region_pings();
             }
 
             window::create_main_window();

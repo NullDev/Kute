@@ -204,6 +204,7 @@ Object.defineProperty(window, "gameLoaded", {
         if (data.keystrokes) import("./modules/keystrokes");
         if (kute.hostFeatures?.includes("custom-sky")) import("./modules/customSky");
         if (kute.hostFeatures?.includes("appimage-update")) import("./modules/linuxUpdate").catch(() => {});
+        if (kute.platform === "linux" && data.fontMetrics) import("./modules/fontMetrics").catch(() => {});
 
         if (data.rampBoost && !checkCompMode()){
             setRampBoost(true);

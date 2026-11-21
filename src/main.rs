@@ -27,6 +27,7 @@ pub mod modules {
     pub mod dev;
     pub mod devtools;
     pub mod diagnostics;
+    pub mod discord;
     #[cfg(windows)]
     pub mod dpapi;
     #[cfg(target_os = "linux")]
@@ -105,24 +106,20 @@ static CONFIG: LazyLock<Mutex<config::Config>> = LazyLock::new(|| Mutex::new(con
 static JS_VERSION: LazyLock<Mutex<String>> = LazyLock::new(|| Mutex::new("0.0.0".to_string()));
 
 fn main() {
-    // cef 151 rejects every struct without this handshake
     let _ = api_hash(sys::CEF_API_VERSION_LAST, 0);
 
     if modules::obs::handle_cli_flags() || modules::dev::handle_cli_flags() {
         return;
     }
 
-    // subprocesses are this exe with --type=<kind>
     if let Some(process_type) = utils::process_type() {
         modules::priority::apply_to_self();
         modules::priority::high_qos_self();
-        // inherited from the browser
         if utils::has_arg("--raise-timer-frequency") {
             utils::raise_timer_frequency();
         }
         match process_type.as_str() {
             "gpu-process" => modules::render_hook::load(),
-            // hidden window OBS captures game audio from
             "utility" if utils::has_arg("--utility-sub-type=audio.mojom.AudioService") => modules::input::spawn_audio_window_thread(),
             _ => {}
         }
@@ -157,7 +154,6 @@ fn main() {
     }
     modules::userscripts::seed_shipped();
     modules::custom_css::migrate();
-    // preload the swapper off the IO thread, bench doesn't need it
     if bench.is_none() {
         std::thread::spawn(|| {
             std::sync::LazyLock::force(&modules::swapper::SWAPS);
@@ -166,10 +162,8 @@ fn main() {
         modules::swapper_watch::start();
     }
 
-    // before cef starts, the driver reads the profile when the gpu process spawns
     if bench.is_none() {
         modules::nvidia::ensure_profile();
-        // also before: the gpu process reads hardFlip and windows' gpu preference at its start
         modules::gpu::apply_hybrid_defaults();
         modules::power::boost();
     }
@@ -189,7 +183,6 @@ fn main() {
         std::process::exit(1);
     }
 
-    // main window gets created in on_context_initialized
     run_message_loop();
     debug_print!("main: message loop ended");
     shutdown();
@@ -198,7 +191,6 @@ fn main() {
     #[cfg(target_os = "linux")]
     app::remove_frame_timing_mapping();
 
-    // bench must not overwrite lastPosition
     if bench.is_none() {
         modules::power::restore();
         CONFIG.lock().unwrap().save();
