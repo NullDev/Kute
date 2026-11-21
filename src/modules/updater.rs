@@ -858,7 +858,19 @@ pub fn install_pending() {
     debug_print!("updater: msiexec {args}");
     let mut command = process::Command::new(msiexec);
     command.raw_arg(args);
-    command.spawn().ok();
+    if let Err(error) = command.spawn() {
+        debug_print!("updater: msiexec did not start: {error}");
+        let text = create_utf_string(format!(
+            "Kute could not start the installer of the update ({error}).
+
+It is saved here:
+{}
+
+Run it yourself before you open Kute again, or get the installer from the download page.",
+            pending.msi.display()
+        ));
+        unsafe { MessageBoxW(None, PCWSTR(text.as_ptr()), w!("Kute update"), MB_ICONWARNING | MB_OK) };
+    }
 }
 
 pub fn installer_cleanup() -> io::Result<()> {
