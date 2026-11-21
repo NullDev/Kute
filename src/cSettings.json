@@ -232,6 +232,15 @@
         "category": "Interface",
         "defaultValue": true
     },
+    "fontMetrics": {
+        "name": "Fix Squished Text",
+        "id": "fontMetrics",
+        "platforms": ["linux"],
+        "description": "Gives the game's font the line height it has on Windows. Turn off with a swapped game font",
+        "type": "checkbox",
+        "category": "Interface",
+        "defaultValue": true
+    },
     "cleanUI": {
         "name": "Cleaner Menu",
         "id": "cleanUI",
