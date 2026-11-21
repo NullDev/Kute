@@ -491,6 +491,9 @@ wrap_browser_process_handler! {
             if config("discordRPC", true) {
                 modules::discord::start();
             }
+            if config("matchmaker", true) {
+                modules::ping::refresh_region_pings();
+            }
 
             window::create_main_window();
 
