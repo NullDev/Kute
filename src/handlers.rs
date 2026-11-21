@@ -7,7 +7,6 @@ type OsKeyEvent = sys::MSG;
 #[cfg(target_os = "linux")]
 type OsKeyEvent = sys::XEvent;
 
-// args from a second instance while the main window gets recreated
 static PENDING_ARGS: Mutex<Option<String>> = Mutex::new(None);
 
 pub fn set_pending_args(args: String) {
@@ -31,7 +30,6 @@ fn request_url(request: Option<&mut Request>) -> Option<String> {
     Some(utils::cef_to_string(&request.url()))
 }
 
-// load hook runs on IO, this hops to UI
 wrap_task! {
     struct GameUpdatedTask {
         browser_id: i32,
@@ -61,7 +59,6 @@ wrap_task! {
     }
 }
 
-// loads a mod page in the main window after on_before_popup returned
 wrap_task! {
     struct LoadInMainTask {
         url: String,
@@ -95,8 +92,6 @@ wrap_resource_request_handler! {
                 return ReturnValue::CONTINUE;
             }
 
-            // kute icons answer the player's kute.lol/kr urls locally, that is no contact with the server
-            // a file the player swapped in beats our blocklist (muzflash.png, ambient sounds, cats)
             if modules::blocklist::is_blocked(&url)
                 && modules::icons::bytes_for(&url).is_none()
                 && !modules::blocklist::wants_empty_model(&url)
@@ -119,7 +114,6 @@ wrap_resource_request_handler! {
             if modules::bench::active() && url.contains(modules::bench::BENCH_PATH) {
                 return modules::resource::serve("text/html", modules::bench::STUB_PAGE.as_bytes().to_vec());
             }
-            // player's swapper beats our own swaps
             if let Some(bytes) = modules::swapper::swap_for(&url) {
                 debug_print!("handlers: swapping {url}");
                 let filename = utils::krunker_path(&url).unwrap_or("");
@@ -174,7 +168,6 @@ wrap_request_handler! {
             _user_gesture: ::std::os::raw::c_int,
             _is_redirect: ::std::os::raw::c_int,
         ) -> ::std::os::raw::c_int {
-            // before the page asks for its files, so a swap dropped into the folder applies on a plain reload
             if let (Some(browser), Some(frame)) = (browser, frame)
                 && browser.is_popup() == 0
                 && frame.is_main() != 0
@@ -207,7 +200,6 @@ wrap_request_handler! {
             let text = format!("renderer ended: {status:?} code {error_code} {}", utils::cef_str(error_string));
             debug_print!("{text}");
             modules::eventlog::push("host", &text);
-            // a kill is kute closing it or the player in the task manager, everything else died on its own
             if status.get_raw() != TerminationStatus::PROCESS_WAS_KILLED.get_raw() {
                 modules::recovery::renderer_crashed();
             }
@@ -215,13 +207,10 @@ wrap_request_handler! {
     }
 }
 
-// requests without a browser (service worker) only pass through here
 wrap_request_context_handler! {
     pub struct KuteRequestContextHandler;
 
     impl RequestContextHandler {
-        // chrome style never stores a grant from the permission handler, without this enumerateDevices hides
-        // every mic name and krunker's voice chat shows "Unknown device"
         fn on_request_context_initialized(&self, request_context: Option<&mut RequestContext>) {
             if let Some(context) = request_context {
                 let url = CefString::from("https://krunker.io/");
@@ -244,7 +233,6 @@ wrap_request_context_handler! {
     }
 }
 
-// page still gets the key
 wrap_keyboard_handler! {
     struct KuteKeyboardHandler;
 
@@ -261,7 +249,6 @@ wrap_keyboard_handler! {
                 return 0;
             }
             ALT_F4.set(event.windows_key_code == 0x73 && event.modifiers & crate::modules::hotkeys::ALT != 0);
-            // after the key: a resize closes a focused popup (color picker), chromium then sends the key into the freed widget
             if let Some(action) = crate::modules::hotkeys::action_for(event.windows_key_code, event.modifiers) {
                 let mut task = HotkeyTask::new(browser.identifier(), action);
                 post_task(ThreadId::UI, Some(&mut task));
@@ -271,11 +258,9 @@ wrap_keyboard_handler! {
     }
 }
 
-// chrome/app/chrome_command_ids.h
 const IDC_CLOSE_WINDOW: ::std::os::raw::c_int = 34012;
 
 thread_local! {
-    // ctrl+shift+w is IDC_CLOSE_WINDOW too and closed kute mid match
     static ALT_F4: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
@@ -289,7 +274,6 @@ wrap_command_handler! {
             command_id: ::std::os::raw::c_int,
             _disposition: WindowOpenDisposition,
         ) -> ::std::os::raw::c_int {
-            // alt+f4 is a chrome accelerator in a chrome style browser, it never reaches our window as WM_SYSCOMMAND
             if command_id == IDC_CLOSE_WINDOW
                 && ALT_F4.get()
                 && let Some(browser) = browser
@@ -372,7 +356,6 @@ wrap_download_handler! {
             callback: Option<&mut BeforeDownloadCallback>,
         ) -> ::std::os::raw::c_int {
             let Some(callback) = callback else { return 0 };
-            // an empty path makes cef write into temp
             let suggested = suggested_name.map(|name| name.to_string()).unwrap_or_default();
             let target = crate::utils::download_target(&suggested);
             debug_print!("download: {} -> {}", suggested, target.display());
@@ -382,7 +365,6 @@ wrap_download_handler! {
     }
 }
 
-// only called for alloy style browsers, ours are chrome style so drops still reach the managers
 wrap_drag_handler! {
     struct KuteDragHandler;
 
@@ -445,7 +427,6 @@ wrap_life_span_handler! {
         ) -> ::std::os::raw::c_int {
             let url = utils::cef_str(_target_url);
             debug_print!("handlers: popup requested for {url}");
-            // mod "Use" button, a second game window would kick the first one (one session per account)
             if window::is_mod_page(&url) && window::has_main_browser() {
                 let mut task = LoadInMainTask::new(url);
                 post_task(ThreadId::UI, Some(&mut task));
@@ -459,9 +440,7 @@ wrap_life_span_handler! {
             let Some(browser) = browser else { return };
             window::attach_browser(browser);
             if browser.is_popup() != 0 {
-                // same origin popups keep the V8 context and swap the document, so register per document
                 if config("userscripts", true) {
-                    // one per script so a syntax error doesn't kill the rest
                     for script in modules::userscripts::social_document_scripts() {
                         let source =
                             format!("if (window === window.top && location.href.includes(\"krunker.io/social.html\")) {{\n{script}\n}}");
@@ -542,7 +521,6 @@ wrap_client! {
             if utils::cef_to_string(&message.name()) != constants::MSG_FROM_PAGE {
                 return 0;
             }
-            // main frame of the main browser only, like WebView2
             if frame.is_main() == 0 || browser.is_popup() != 0 {
                 return 1;
             }
@@ -561,7 +539,6 @@ fn handle_accounts_message(browser: &Browser, message: &str) {
     }
 }
 
-// the keyring may ask for its password and wait minutes for it, never on the ui thread
 #[cfg(target_os = "linux")]
 fn handle_accounts_message(browser: &Browser, message: &str) {
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
@@ -595,7 +572,6 @@ wrap_task! {
     }
 }
 
-// the {accounts} reply, None for a command that gets none. a login hands its form script to run_login
 fn accounts_command(message: &str, run_login: impl FnOnce(String)) -> Option<String> {
     let (command, payload) = message.split_once(' ').unwrap_or((message, ""));
     if payload.len() > 64 * 1024 {
@@ -634,7 +610,6 @@ fn accounts_command(message: &str, run_login: impl FnOnce(String)) -> Option<Str
     Some(serde_json::json!({ "accounts": modules::accounts::list() }).to_string())
 }
 
-// manager commands write files, a non krunker page could plant a userscript
 fn is_krunker_frame(frame: &Frame) -> bool {
     let url = utils::cef_to_string(&frame.url());
     url.starts_with("https://") && utils::krunker_path(&url).is_some()
@@ -644,7 +619,6 @@ fn payload_str<'a>(payload: &'a serde_json::Value, key: &str) -> &'a str {
     payload[key].as_str().unwrap_or_default()
 }
 
-// one worker thread for manager file IO: keeps disk off the UI thread and swapper reloads in order
 static MANAGER_QUEUE: LazyLock<Option<mpsc::Sender<(i32, String)>>> = LazyLock::new(|| {
     let (sender, receiver) = mpsc::channel::<(i32, String)>();
     std::thread::Builder::new()
@@ -652,7 +626,6 @@ static MANAGER_QUEUE: LazyLock<Option<mpsc::Sender<(i32, String)>>> = LazyLock::
         .spawn(move || {
             for (browser_id, message) in receiver {
                 let reply = match message.split_once('-') {
-                    // after the writes queued before it, the renderer reads the scripts from disk
                     Some(("scripts", rest)) if rest.starts_with("load ") => {
                         bridge::load_scripts_later(browser_id, rest["load ".len()..].to_string());
                         None
@@ -700,7 +673,6 @@ fn handle_scripts_message(message: &str) -> Option<String> {
         "write" => {
             let result = userscripts::write(payload_str(&payload, "group"), payload_str(&payload, "file"), payload_str(&payload, "content"));
             problems.extend(result.err());
-            // bulk import asks for the list once at the end
             if payload["noList"].as_bool() == Some(true) {
                 return (!problems.is_empty()).then(|| serde_json::json!({ "managerError": problems.join("\n") }).to_string());
             }
@@ -728,12 +700,10 @@ fn handle_swapper_message(message: &str) -> Option<String> {
     let path = payload_str(&payload, "path");
     let mut problems: Vec<String> = Vec::new();
     match command {
-        // picks up files added through explorer
         "list" => swapper::reload(),
         "mkdir" => problems.extend(swapper::make_dir(path).err()),
         "delete" => problems.extend(swapper::delete(path).err()),
         "move" => problems.extend(swapper::move_to(payload_str(&payload, "from"), payload_str(&payload, "to")).err()),
-        // one base64 file at a time, page waits for the ack before sending the next
         "upload" => {
             let result = swapper::upload(path, payload_str(&payload, "data"));
             let error = result.err().map(|e| format!("{path}: {e}"));
@@ -781,7 +751,6 @@ fn handle_css_message(message: &str) -> Option<String> {
             let error = custom_css::write_file(name, payload_str(&payload, "content")).err();
             Some(serde_json::json!({ "cssFiles": custom_css::list(), "cssSaved": { "name": name, "error": error } }).to_string())
         }
-        // new, pasted and imported files, never over an existing one
         "import" => {
             let requested = payload_str(&payload, "name");
             let name = custom_css::free_name(requested);
@@ -853,7 +822,6 @@ pub fn open_in_default_browser(url: &str) {
 }
 
 pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str) {
-    // swapper uploads are whole files, only log the start
     if message_string.len() > 300 {
         let cut = (0..=300).rev().find(|&index| message_string.is_char_boundary(index)).unwrap_or(0);
         debug_print!("web message: {}... ({} bytes)", &message_string[..cut], message_string.len());
@@ -868,7 +836,6 @@ pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str
         }
         return;
     }
-    // set-config can't carry objects (matchmaker filter)
     if let Some(rest) = message_string.strip_prefix("set-config-json ") {
         if let Some((setting, value)) = rest.split_once(' ')
             && value.len() <= 16 * 1024
@@ -889,7 +856,6 @@ pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str
         return;
     }
     if let Some(rest) = message_string.strip_prefix("swapper-") {
-        // uploads carry a whole base64 file
         if is_krunker_frame(frame) && rest.len() <= 48 * 1024 * 1024 {
             queue_manager_message(browser, message_string);
         }
@@ -901,14 +867,12 @@ pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str
         }
         return;
     }
-    // reads a whole sound file, off the ui thread
     if message_string.starts_with("sound-") {
         if is_krunker_frame(frame) && message_string.len() <= 4096 {
             queue_manager_message(browser, message_string);
         }
         return;
     }
-    // json carries ", ", and the page part can be large (auto-detect state)
     if let Some(rest) = message_string.strip_prefix("diagnostics-collect ") {
         if is_krunker_frame(frame) {
             let hwnd = window::root_hwnd(browser).unwrap_or_default();
@@ -928,7 +892,6 @@ pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str
         }
         return;
     }
-    // replies never contain a password
     if let Some(rest) = message_string.strip_prefix("accounts-") {
         handle_accounts_message(browser, rest);
         return;
@@ -942,7 +905,6 @@ pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str
         return;
     }
     if message_string == "bench-sample-start" {
-        // settle phase over, drop what the hook collected so far
         if modules::bench::config().is_some_and(|bench| bench.hook) {
             app::take_present_intervals();
         }
@@ -954,12 +916,10 @@ pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str
         return;
     }
     if let Some(payload) = message_string.strip_prefix("run-bench-matrix ") {
-        // "<run id> [configs]", or only "[configs]" from a bundle older than run ids
         let (run, configs) = match payload.split_once(' ') {
             Some((run, configs)) if !payload.starts_with('[') => (run.parse().unwrap_or(0), configs),
             _ => (0, payload),
         };
-        // ends up on a command line, whitelist the chars
         let configs: Vec<String> = serde_json::from_str(configs).unwrap_or_default();
         let harmless = |config: &String| config.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '=' | ',' | '.'));
         if !modules::bench::active() && configs.len() <= 8 && configs.iter().all(harmless) {
@@ -998,12 +958,10 @@ pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str
             if *setting == "swapper" {
                 queue_manager_message(browser, "swapper-list");
             }
-            // overrides disableCats and swapper, the stored values stay
             if *setting == "performanceMode" {
                 modules::blocklist::set_cats_off(config("disableCats", true));
                 queue_manager_message(browser, "swapper-list");
             }
-            // present hook paces the game loop, gameFpsLimit.js has the fallback
             if *setting == "gameFpsLimit"
                 && let Ok(fps_limit) = value.parse::<u64>()
             {
@@ -1019,12 +977,10 @@ pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str
             }
         }
         ["get-info"] => {
-            // auto-detect mutes the browser for its test match, a page that died mid run would leave it muted
             if let Some(host) = browser.host() {
                 host.set_audio_muted(0);
             }
             bridge::send_info(frame);
-            // the bundle runs on the game page: what the crash tests count as loaded, krunker's own menu may take minutes
             if is_krunker_frame(frame) {
                 modules::recovery::milestone("loaded");
             }
@@ -1034,7 +990,6 @@ pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str
                 host.set_audio_muted(value.parse::<bool>().unwrap_or(false).into());
             }
         }
-        // dev badge proof, the token never leaves this process
         ["dev-proof", nonce, game, hash] => {
             let sane = nonce.len() <= 64 && game.len() <= 32 && hash.len() == 32;
             let (nonce, game, hash) = (nonce.to_string(), game.to_string(), hash.to_string());
@@ -1048,7 +1003,6 @@ pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str
             };
             #[cfg(windows)]
             bridge::post_json(browser, &answer());
-            // the token decrypts through the keyring, which may ask for its password first
             #[cfg(target_os = "linux")]
             {
                 let browser_id = browser.identifier();
@@ -1056,7 +1010,6 @@ pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str
             }
         }
         ["drag", value] => {
-            // true = menu open, pointer free
             let value = value.parse::<bool>().unwrap_or(false);
             modules::input::set_pointer_locked(!value);
             if !value {
@@ -1064,14 +1017,12 @@ pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str
             }
         }
         ["left-click-f20", value] => {
-            // false: shoot is bound to the player's own key, a locked left click stays a mouse button
             modules::input::set_left_click_f20(value.parse::<bool>().unwrap_or(true));
         }
         ["wheel-to-page", value] => {
             modules::input::set_wheel_to_page(value.parse::<bool>().unwrap_or(false));
         }
         ["throttle", status] => {
-            // "off" is used by auto-detect
             let rate = match *status {
                 "off" => 1.0,
                 "game" => config("throttle", 1.0),
@@ -1083,23 +1034,19 @@ pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str
             let hwnd = window::root_hwnd(browser).unwrap_or_default();
             bridge::post_json(browser, &serde_json::json!({ "specs": modules::specs::collect(hwnd) }).to_string());
         }
-        // the pc's load since the previous call, for the auto-detect report. the counters block some ms
         ["load-sample"] => {
             let browser_id = browser.identifier();
             std::thread::spawn(move || {
                 bridge::post_json_later(browser_id, serde_json::json!({ "loadSample": modules::load::sample() }).to_string());
             });
         }
-        // swap chain fps, 0 without the hook
         ["get-present"] => {
             let fps = app::render_stats().map(|(fps, _)| fps).unwrap_or(0);
             bridge::post_json(browser, &format!("{{\"presentFps\":{fps}}}"));
         }
         ["get-present-intervals"] => {
-            // blocks up to 150 ms, off the UI thread
             #[cfg(windows)]
             let hook = config("hardFlip", true);
-            // patch 10, always on
             #[cfg(target_os = "linux")]
             let hook = true;
             let browser_id = browser.identifier();
@@ -1119,7 +1066,6 @@ pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str
                 modules::devtools::click(browser, x, y);
             }
         }
-        // auto-detect's input script for one sample, see replay.rs
         ["input-replay", ms] => {
             if let (Ok(ms), Some(hwnd)) = (ms.parse(), window::root_hwnd(browser)) {
                 modules::replay::start(hwnd, browser.identifier(), ms);
@@ -1131,7 +1077,6 @@ pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str
         ["close"] => {
             window::close_all();
         }
-        // proves the native crash filter writes its files, dev builds only
         #[cfg(feature = "verbose-logs")]
         ["crash-test"] => unsafe {
             std::ptr::write_volatile(std::ptr::without_provenance_mut::<u8>(1), 1);
@@ -1139,7 +1084,6 @@ pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str
         ["restart"] => {
             modules::lifecycle::restart();
         }
-        // the AppImage updater, linuxUpdate.js
         #[cfg(target_os = "linux")]
         ["update-state"] => {
             modules::updater::send_state(browser);
@@ -1159,7 +1103,6 @@ pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str
         ["bring-to-front"] => {
             window::bring_to_front(browser);
         }
-        // shows changed icons. never use clear-cache for that, it wipes all krunker settings
         ["hard-reload"] => {
             browser.reload_ignore_cache();
         }
@@ -1179,18 +1122,8 @@ pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str
             open_in_default_browser(url);
         }
         ["rpc-update", part1, part2] => {
-            let state = format!("{} on {}", part1, part2);
-            if let Some(client) = &mut *app::DISCORD.lock().unwrap() {
-                let activity = discord_rich_presence::activity::Activity::new()
-                    .details("Krunker")
-                    .state(&state)
-                    .assets(discord_rich_presence::activity::Assets::new());
-                if let Err(e) = discord_rich_presence::DiscordIpc::set_activity(client, activity) {
-                    eprintln!("Failed to set rpc activity: {}", e);
-                }
-            }
+            modules::discord::update(format!("{} on {}", part1, part2));
         }
-        // linux: the page swallowed a wheel tick while locked (rampBoost.js), windows never sends this
         #[cfg(target_os = "linux")]
         ["ramp-wheel", direction] => {
             modules::input::ramp_wheel(browser, direction.parse::<i32>().unwrap_or(0) > 0);
