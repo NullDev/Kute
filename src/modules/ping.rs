@@ -11,7 +11,7 @@ use crate::{bridge, modules::devtools};
 
 const LOBBY_PORT: u16 = 443;
 
-static LAST_CONNECTED_LOBBY: Mutex<Option<(String, Option<IpAddr>)>> = Mutex::new(None);
+static LAST_CONNECTED_LOBBY: Mutex<Option<(String, u16, Option<IpAddr>)>> = Mutex::new(None);
 
 thread_local! {
     static REGISTRATIONS: RefCell<Vec<Registration>> = const { RefCell::new(Vec::new()) };
@@ -33,12 +33,17 @@ wrap_dev_tools_message_observer! {
                 return;
             }
 
-            let Some(host) = url.split("://").nth(1).and_then(|s| s.split('/').next()) else { return };
-            let host = host.split(':').next().unwrap_or(host);
+            let Some((scheme, rest)) = url.split_once("://") else { return };
+            let authority = rest.split('/').next().unwrap_or(rest);
+            let (host, port) = match authority.split_once(':') {
+                Some((host, port)) => (host, port.parse().ok()),
+                None => (authority, None),
+            };
+            let port = port.unwrap_or(if scheme == "ws" { 80 } else { LOBBY_PORT });
 
             let mut lobby = LAST_CONNECTED_LOBBY.lock().unwrap();
-            if lobby.as_ref().is_none_or(|(known, _)| known != host) {
-                *lobby = Some((host.to_string(), None));
+            if lobby.as_ref().is_none_or(|(known, known_port, _)| known != host || *known_port != port) {
+                *lobby = Some((host.to_string(), port, None));
             }
         }
     }
@@ -55,20 +60,20 @@ pub fn load(browser: &Browser) {
 
 pub fn ping(browser_id: i32) {
     std::thread::spawn(move || {
-        let Some(addr) = lobby_address() else { return };
+        let Some((addr, port)) = lobby_address() else { return };
         let timeout = time::Duration::from_secs(1);
-        if let Some(rtt) = tcp_rtt(addr, timeout).or_else(|| icmp_rtt(addr, timeout)) {
+        if let Some(rtt) = tcp_rtt(addr, port, timeout).or_else(|| icmp_rtt(addr, timeout)) {
             bridge::post_json_later(browser_id, format!("{{\"pingInfo\":{rtt}}}"));
         }
     });
 }
 
-fn tcp_rtt(ip: IpAddr, timeout: time::Duration) -> Option<u32> {
+fn tcp_rtt(ip: IpAddr, port: u16, timeout: time::Duration) -> Option<u32> {
     if ip.is_loopback() {
         return None;
     }
     let start = time::Instant::now();
-    TcpStream::connect_timeout(&SocketAddr::new(ip, LOBBY_PORT), timeout).ok()?;
+    TcpStream::connect_timeout(&SocketAddr::new(ip, port), timeout).ok()?;
     Some((start.elapsed().as_secs_f64() * 1000.0).round() as u32)
 }
 
@@ -80,28 +85,29 @@ fn icmp_rtt(ip: IpAddr, timeout: time::Duration) -> Option<u32> {
 
 fn region_rtt(ip: IpAddr) -> Option<u32> {
     let timeout = time::Duration::from_millis(1500);
-    if let Some(first) = tcp_rtt(ip, timeout) {
-        return Some(tcp_rtt(ip, timeout).map_or(first, |second| first.min(second)));
+    if let Some(first) = tcp_rtt(ip, LOBBY_PORT, timeout) {
+        return Some(tcp_rtt(ip, LOBBY_PORT, timeout).map_or(first, |second| first.min(second)));
     }
     (0..2).find_map(|_| icmp_rtt(ip, timeout))
 }
 
-fn lobby_address() -> Option<IpAddr> {
+fn lobby_address() -> Option<(IpAddr, u16)> {
     let lobby = LAST_CONNECTED_LOBBY.lock().unwrap().clone();
-    let Some((host, resolved)) = lobby else {
-        return Some(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)));
+    let Some((host, port, resolved)) = lobby else {
+        return Some((IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), LOBBY_PORT));
     };
-    if resolved.is_some() {
-        return resolved;
+    if let Some(ip) = resolved {
+        return Some((ip, port));
     }
     let ip = dns_lookup::lookup_host(&host).ok()?.next()?;
     let mut lobby = LAST_CONNECTED_LOBBY.lock().unwrap();
-    if let Some((known, resolved)) = lobby.as_mut()
+    if let Some((known, known_port, resolved)) = lobby.as_mut()
         && *known == host
+        && *known_port == port
     {
         *resolved = Some(ip);
     }
-    Some(ip)
+    Some((ip, port))
 }
 
 struct RegionPings {
