@@ -22,6 +22,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 concurrency:
   group: release
@@ -204,6 +206,14 @@ jobs:
           }
           Add-Content $env:GITHUB_OUTPUT "oid=$oid"
 
+      - name: Attest the installer and the portable zip
+        if: inputs.mode != 'build only'
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            target/kute-setup-x86_64.msi
+            target/kute-x86_64-portable.zip
+
       - name: Create GitHub Release
         id: release
         if: inputs.mode != 'build only'
@@ -273,6 +283,12 @@ jobs:
           name: kute-x86_64-appimage-${{ needs.release.outputs.version }}-${{ github.sha }}
           path: target/kute-x86_64.AppImage
           retention-days: 7
+
+      - name: Attest the AppImage
+        if: inputs.mode != 'build only'
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: target/kute-x86_64.AppImage
 
       - name: Add the AppImage to the draft release
         if: inputs.mode != 'build only'
