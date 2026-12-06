@@ -63,7 +63,8 @@ pub fn host_features() -> serde_json::Value {
         "left-click-f20",
         "scroll-binds",
         "bundle-updates-toggle",
-        "js-flags"
+        "js-flags",
+        "keyed-load-cache"
     ])
 }
 
