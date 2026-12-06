@@ -64,7 +64,8 @@ pub fn host_features() -> serde_json::Value {
         "scroll-binds",
         "bundle-updates-toggle",
         "js-flags",
-        "keyed-load-cache"
+        "keyed-load-cache",
+        "menu-fps-cap"
     ])
 }
 

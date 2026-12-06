@@ -5,7 +5,7 @@ use std::{
     env, fs, io, result,
     sync::{
         Mutex,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
 #[cfg(windows)]
@@ -62,7 +62,15 @@ macro_rules! shared {
 fn initial_fps_limit() -> u64 {
     match modules::bench::config() {
         Some(bench) => bench.limit,
-        None => config("gameFpsLimit", 0),
+        None => {
+            GAME_FPS_LIMIT.store(config("gameFpsLimit", 0), Ordering::Relaxed);
+            MENU_FPS_LIMIT.store(config("menuFpsLimit", 0), Ordering::Relaxed);
+            effective_fps_limit(
+                GAME_FPS_LIMIT.load(Ordering::Relaxed),
+                MENU_FPS_LIMIT.load(Ordering::Relaxed),
+                IN_MENU.load(Ordering::Relaxed),
+            )
+        }
     }
 }
 
@@ -121,6 +129,45 @@ pub fn create_frame_timing_mapping() {
 pub fn set_target_fps(fps_limit: u64) {
     if let Some(target) = shared!(target_fps) {
         target.store(fps_limit, Ordering::Relaxed);
+    }
+}
+
+static GAME_FPS_LIMIT: AtomicU64 = AtomicU64::new(0);
+static MENU_FPS_LIMIT: AtomicU64 = AtomicU64::new(0);
+static IN_MENU: AtomicBool = AtomicBool::new(true);
+
+pub fn effective_fps_limit(game: u64, menu: u64, in_menu: bool) -> u64 {
+    match (in_menu, game, menu) {
+        (false, _, _) | (true, _, 0) => game,
+        (true, 0, menu) => menu,
+        (true, game, menu) => game.min(menu),
+    }
+}
+
+fn apply_fps_limit() {
+    if modules::bench::active() {
+        return;
+    }
+    set_target_fps(effective_fps_limit(
+        GAME_FPS_LIMIT.load(Ordering::Relaxed),
+        MENU_FPS_LIMIT.load(Ordering::Relaxed),
+        IN_MENU.load(Ordering::Relaxed),
+    ));
+}
+
+pub fn set_game_fps_limit(fps_limit: u64) {
+    GAME_FPS_LIMIT.store(fps_limit, Ordering::Relaxed);
+    apply_fps_limit();
+}
+
+pub fn set_menu_fps_limit(fps_limit: u64) {
+    MENU_FPS_LIMIT.store(fps_limit, Ordering::Relaxed);
+    apply_fps_limit();
+}
+
+pub fn set_in_menu(in_menu: bool) {
+    if IN_MENU.swap(in_menu, Ordering::Relaxed) != in_menu {
+        apply_fps_limit();
     }
 }
 

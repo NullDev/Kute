@@ -59,6 +59,18 @@
         "max": 2000,
         "step": 5
     },
+    "menuFpsLimit": {
+        "name": "FPS Limit in Menu",
+        "id": "menuFpsLimit",
+        "description": "Lower FPS while the menu is open or Kute is in the background. 0 means off",
+        "type": "slider",
+        "category": "General",
+        "hostFeature": "menu-fps-cap",
+        "defaultValue": 0,
+        "min": 0,
+        "max": 500,
+        "step": 5
+    },
     "discordRPC": {
         "name": "Discord Rich Presence",
         "id": "discordRPC",

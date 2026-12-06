@@ -85,13 +85,16 @@ document.addEventListener(
             return original.call(this, { ...args[0], unadjustedMovement });
         });
 
+        window.chrome.webview.postMessage("in-menu, true");
         document.addEventListener("pointerlockchange", () => {
             if (!document.pointerLockElement){
                 window.chrome.webview.postMessage("drag, true");
                 window.chrome.webview.postMessage("throttle, menu");
+                window.chrome.webview.postMessage("in-menu, true");
             }
             else {
                 window.chrome.webview.postMessage("throttle, game");
+                window.chrome.webview.postMessage("in-menu, false");
             }
         });
 
