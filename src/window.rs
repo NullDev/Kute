@@ -72,13 +72,14 @@ impl Window {
             if self.state.fullscreen {
                 SetWindowLongPtrW(self.hwnd, GWL_STYLE, (WS_VISIBLE.0 | WS_OVERLAPPEDWINDOW.0) as _);
 
+                let position = windowed_position(self.hwnd, self.state.position);
                 SetWindowPos(
                     self.hwnd,
                     Some(HWND_TOP),
-                    self.state.position.left,
-                    self.state.position.top,
-                    self.state.position.right - self.state.position.left,
-                    self.state.position.bottom - self.state.position.top,
+                    position.left,
+                    position.top,
+                    position.right - position.left,
+                    position.bottom - position.top,
                     SWP_NOZORDER | SWP_FRAMECHANGED,
                 )
                 .ok();
@@ -141,6 +142,35 @@ impl Window {
                 SetWindowPos(browser_hwnd, None, 0, 0, width, height, SWP_NOZORDER | SWP_NOACTIVATE).ok();
             }
         }
+    }
+}
+
+fn monitor_rect(hwnd: HWND) -> RECT {
+    let mut monitor_info = MONITORINFO {
+        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    unsafe {
+        let _ = GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut monitor_info);
+    }
+    monitor_info.rcMonitor
+}
+
+fn windowed_position(hwnd: HWND, position: Position) -> Position {
+    let monitor = monitor_rect(hwnd);
+    let (width, height) = (position.right - position.left, position.bottom - position.top);
+    let (monitor_width, monitor_height) = (monitor.right - monitor.left, monitor.bottom - monitor.top);
+    if width > 0 && height > 0 && (width < monitor_width || height < monitor_height) {
+        return position;
+    }
+    let (width, height) = ((monitor_width as f32 * 0.8) as i32, (monitor_height as f32 * 0.8) as i32);
+    let left = monitor.left + (monitor_width - width) / 2;
+    let top = monitor.top + (monitor_height - height) / 2;
+    Position {
+        left,
+        top,
+        right: left + width,
+        bottom: top + height,
     }
 }
 
@@ -692,7 +722,17 @@ pub fn create_window(start_mode: &str, is_subwindow: bool, init_state: Option<Wi
 
         if state.fullscreen {
             SetWindowLongPtrW(hwnd, GWL_STYLE, 0);
-            SetWindowPos(hwnd, None, x, y, width, height, SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOACTIVATE).ok();
+            let monitor = monitor_rect(hwnd);
+            SetWindowPos(
+                hwnd,
+                None,
+                monitor.left,
+                monitor.top,
+                monitor.right - monitor.left,
+                monitor.bottom - monitor.top,
+                SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOACTIVATE,
+            )
+            .ok();
         }
         SetTimer(Some(hwnd), SHOW_TIMER, SHOW_TIMEOUT_MS, None);
 
@@ -802,7 +842,11 @@ unsafe fn wnd_proc_common(window: &mut Window, hwnd: HWND, msg: u32, wparam: WPA
                         length: std::mem::size_of::<WINDOWPLACEMENT>() as u32,
                         ..Default::default()
                     };
-                    if GetWindowPlacement(hwnd, &mut placement).is_ok() {
+                    let styles = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
+                    window.state.fullscreen = (styles & WS_OVERLAPPEDWINDOW.0) == 0;
+                    if window.state.fullscreen {
+                        window.state.position = windowed_position(hwnd, window.state.position);
+                    } else if GetWindowPlacement(hwnd, &mut placement).is_ok() {
                         window.state.position = Position::from(placement.rcNormalPosition);
                         window.state.maximized = placement.showCmd == SW_SHOWMAXIMIZED.0 as u32 || IsZoomed(hwnd).as_bool();
                     } else {
@@ -810,8 +854,6 @@ unsafe fn wnd_proc_common(window: &mut Window, hwnd: HWND, msg: u32, wparam: WPA
                         GetWindowRect(hwnd, &mut rect).ok();
                         window.state.position = Position::from(rect);
                     }
-                    let styles = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
-                    window.state.fullscreen = (styles & WS_OVERLAPPEDWINDOW.0) == 0;
                     crate::CONFIG.lock().unwrap().set("lastPosition", window.state);
                 }
 
