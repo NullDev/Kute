@@ -965,7 +965,12 @@ pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str
             if *setting == "gameFpsLimit"
                 && let Ok(fps_limit) = value.parse::<u64>()
             {
-                app::set_target_fps(fps_limit);
+                app::set_game_fps_limit(fps_limit);
+            }
+            if *setting == "menuFpsLimit"
+                && let Ok(fps_limit) = value.parse::<u64>()
+            {
+                app::set_menu_fps_limit(fps_limit);
             }
         }
         ["obs-plugin", value] => {
@@ -1015,6 +1020,9 @@ pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str
             if !value {
                 modules::recovery::milestone("match");
             }
+        }
+        ["in-menu", value] => {
+            app::set_in_menu(value.parse::<bool>().unwrap_or(true));
         }
         ["left-click-f20", value] => {
             modules::input::set_left_click_f20(value.parse::<bool>().unwrap_or(true));
