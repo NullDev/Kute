@@ -232,6 +232,15 @@
         "category": "Interface",
         "defaultValue": true
     },
+    "fontMetrics": {
+        "name": "Fix Squished Text",
+        "id": "fontMetrics",
+        "platforms": ["linux"],
+        "description": "Gives the game's font the line height it has on Windows. Turn off with a swapped game font",
+        "type": "checkbox",
+        "category": "Interface",
+        "defaultValue": true
+    },
     "cleanUI": {
         "name": "Cleaner Menu",
         "id": "cleanUI",
@@ -657,6 +666,17 @@
         "defaultValue": true,
         "needsRestart": true,
         "hostFeature": "js-flags"
+    },
+    "keyedLoadStubCache": {
+        "name": "Keyed Load Cache",
+        "id": "keyedLoadStubCache",
+        "platforms": ["windows"],
+        "description": "V8 patch: property lookups on large game objects are cached instead of searched every time. Off searches them like stock V8",
+        "type": "checkbox",
+        "category": "Engine",
+        "defaultValue": true,
+        "needsRestart": true,
+        "hostFeature": "keyed-load-cache"
     },
     "patchHighQoS": {
         "name": "Game Process at High QoS",
