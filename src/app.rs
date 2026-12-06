@@ -325,7 +325,7 @@ impl Patch {
     }
 }
 
-pub const PATCHES: [Patch; 9] = [
+pub const PATCHES: [Patch; 13] = [
     Patch {
         setting: "patchFrameLimiter",
         feature: "KuteFrameLimiter",
@@ -378,6 +378,30 @@ pub const PATCHES: [Patch; 9] = [
         setting: "patchCacheGameScripts",
         feature: "KuteCacheGameScripts",
         key: "scripts",
+        default: true,
+    },
+    Patch {
+        setting: "patchParkBeginFrames",
+        feature: "KuteParkBeginFrames",
+        key: "park",
+        default: true,
+    },
+    Patch {
+        setting: "patchSkipCanvasStats",
+        feature: "KuteSkipCanvasPerfSampling",
+        key: "canvasstats",
+        default: true,
+    },
+    Patch {
+        setting: "patchNoEscCooldown",
+        feature: "KuteNoPointerLockEscCooldown",
+        key: "esc",
+        default: true,
+    },
+    Patch {
+        setting: "patchKeyUpAfterEsc",
+        feature: "KuteKeyUpAfterHandledKey",
+        key: "keyup",
         default: true,
     },
 ];
