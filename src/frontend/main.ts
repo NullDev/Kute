@@ -49,7 +49,11 @@ document.addEventListener(
         });
 
         window.chrome.webview.addEventListener("message", (event) => {
-            if (typeof event.data?.wheel === "number") wheelListener?.(new WheelEvent("wheel", { deltaY: event.data.wheel }));
+            const { wheel } = event.data ?? {};
+            if (typeof wheel !== "number" || wheel === 0) return;
+            const wheelDeltaY = Math.sign(wheel) * Math.max(1, Math.round(Math.abs(wheel) * 120));
+            const init = { deltaY: wheel, wheelDeltaY };
+            wheelListener?.(new WheelEvent("wheel", init));
         });
 
         window.addEventListener("wheel", (event) => {

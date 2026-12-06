@@ -885,7 +885,9 @@ unsafe extern "system" fn wnd_proc_main(hwnd: HWND, msg: u32, wparam: WPARAM, lp
             WM_MOUSEWHEEL => {
                 let delta = (utils::HIWORD(wparam.0) as i16) as i32;
                 let scroll_amount = delta as f32 / WHEEL_DELTA as f32;
-                if let Some(browser) = window.browser.as_ref() {
+                if delta != 0
+                    && let Some(browser) = window.browser.as_ref()
+                {
                     bridge::post_json(browser, &format!("{{\"wheel\":{}}}", scroll_amount));
                 }
             }
