@@ -1,0 +1,58 @@
+diff --git a/components/viz/common/frame_sinks/begin_frame_source.h b/components/viz/common/frame_sinks/begin_frame_source.h
+index a0e654463c..9eb6cb8a6d 100644
+--- a/components/viz/common/frame_sinks/begin_frame_source.h
++++ b/components/viz/common/frame_sinks/begin_frame_source.h
+@@ -369,6 +369,7 @@ class VIZ_COMMON_EXPORT BackToBackBeginFrameSource
+   uint64_t next_sequence_number_;
+   base::TimeDelta vsync_interval_ = BeginFrameArgs::DefaultInterval();
+   std::optional<base::TimeDelta> max_vrr_interval_ = std::nullopt;
++  bool kute_parked_ = false;
+   base::WeakPtrFactory<BackToBackBeginFrameSource> weak_factory_{this};
+ };
+ 
+diff --git a/components/viz/common/frame_sinks/begin_frame_source.cc b/components/viz/common/frame_sinks/begin_frame_source.cc
+index 94992ba032..7658ee0c00 100644
+--- a/components/viz/common/frame_sinks/begin_frame_source.cc
++++ b/components/viz/common/frame_sinks/begin_frame_source.cc
+@@ -260,6 +260,10 @@ SyntheticBeginFrameSource::SyntheticBeginFrameSource(uint32_t restart_id)
+ SyntheticBeginFrameSource::~SyntheticBeginFrameSource() = default;
+ 
+ // BackToBackBeginFrameSource ---------------------------------------------
++BASE_FEATURE(kKuteParkBeginFrames,
++             "KuteParkBeginFrames",
++             base::FEATURE_DISABLED_BY_DEFAULT);
++
+ BackToBackBeginFrameSource::BackToBackBeginFrameSource(
+     std::unique_ptr<DelayBasedTimeSource> time_source)
+     : SyntheticBeginFrameSource(kNotRestartableId),
+@@ -300,6 +304,13 @@ void BackToBackBeginFrameSource::DidFinishFrame(BeginFrameObserver* obs) {
+ }
+ 
+ void BackToBackBeginFrameSource::OnGpuNoLongerBusy() {
++  if (kute_parked_) {
++    kute_parked_ = false;
++    if (!pending_begin_frame_observers_.empty()) {
++      time_source_->SetActive(true);
++    }
++    return;
++  }
+   OnTimerTick();
+ }
+ 
+@@ -319,8 +330,15 @@ void BackToBackBeginFrameSource::SetMaxVrrInterval(
+ }
+ 
+ void BackToBackBeginFrameSource::OnTimerTick() {
+-  if (RequestCallbackOnGpuAvailable())
++  if (RequestCallbackOnGpuAvailable()) {
++    static const bool kute_park =
++        base::FeatureList::IsEnabled(kKuteParkBeginFrames);
++    if (kute_park) {
++      time_source_->SetActive(false);
++      kute_parked_ = true;
++    }
+     return;
++  }
+   if (!time_source_->Active()) {
+     return;
+   }

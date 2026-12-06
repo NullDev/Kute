@@ -59,6 +59,18 @@
         "max": 2000,
         "step": 5
     },
+    "menuFpsLimit": {
+        "name": "FPS Limit in Menu",
+        "id": "menuFpsLimit",
+        "description": "Lower FPS while the menu is open or Kute is in the background. 0 means off",
+        "type": "slider",
+        "category": "General",
+        "hostFeature": "menu-fps-cap",
+        "defaultValue": 0,
+        "min": 0,
+        "max": 500,
+        "step": 5
+    },
     "discordRPC": {
         "name": "Discord Rich Presence",
         "id": "discordRPC",
@@ -656,6 +668,50 @@
         "defaultValue": true,
         "needsRestart": true,
         "hostFeature": "cef-patches"
+    },
+    "patchParkBeginFrames": {
+        "name": "Idle Compositor Under a Limit",
+        "id": "patchParkBeginFrames",
+        "platforms": ["windows"],
+        "description": "Chromium patch: the compositor thread sleeps while a frame waits for the FPS limit. Off spins up to a whole core at low limits",
+        "type": "checkbox",
+        "category": "Engine",
+        "defaultValue": true,
+        "needsRestart": true,
+        "hostFeature": "cef-patches-2"
+    },
+    "patchSkipCanvasStats": {
+        "name": "Skip Canvas Statistics",
+        "id": "patchSkipCanvasStats",
+        "platforms": ["windows"],
+        "description": "Chromium patch: skips Chromium's canvas statistics, a short stall every 100th frame. Off records them",
+        "type": "checkbox",
+        "category": "Engine",
+        "defaultValue": true,
+        "needsRestart": true,
+        "hostFeature": "cef-patches-2"
+    },
+    "patchNoEscCooldown": {
+        "name": "Instant Relock After Esc",
+        "id": "patchNoEscCooldown",
+        "platforms": ["windows"],
+        "description": "Chromium patch: clicking back into the game right after Esc locks the mouse again. Off makes Chromium refuse it for 1.25 s",
+        "type": "checkbox",
+        "category": "Engine",
+        "defaultValue": true,
+        "needsRestart": true,
+        "hostFeature": "cef-patches-2"
+    },
+    "patchKeyUpAfterEsc": {
+        "name": "Release Held Keys After Esc",
+        "id": "patchKeyUpAfterEsc",
+        "platforms": ["windows"],
+        "description": "Chromium patch: a key held while pressing Esc still gets released in the game. Off can leave it held until pressed again",
+        "type": "checkbox",
+        "category": "Engine",
+        "defaultValue": true,
+        "needsRestart": true,
+        "hostFeature": "cef-patches-2"
     },
     "wideInlineCaches": {
         "name": "Wide Inline Caches",

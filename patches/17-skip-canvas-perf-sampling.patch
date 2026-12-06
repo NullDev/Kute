@@ -1,0 +1,35 @@
+diff --git a/third_party/blink/renderer/core/html/canvas/canvas_performance_monitor.cc b/third_party/blink/renderer/core/html/canvas/canvas_performance_monitor.cc
+index cb3d2d7554..a90f3e0f29 100644
+--- a/third_party/blink/renderer/core/html/canvas/canvas_performance_monitor.cc
++++ b/third_party/blink/renderer/core/html/canvas/canvas_performance_monitor.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "third_party/blink/renderer/core/html/canvas/canvas_performance_monitor.h"
+ 
++#include "base/feature_list.h"
+ #include "base/metrics/histogram_functions.h"
+ #include "base/metrics/histogram_macros.h"
+ #include "base/trace_event/trace_event.h"
+@@ -132,6 +133,10 @@ const char* RenderingContextDescriptionCodec::GetRenderingAPIName() const {
+ 
+ namespace blink {
+ 
++BASE_FEATURE(kKuteSkipCanvasPerfSampling,
++             "KuteSkipCanvasPerfSampling",
++             base::FEATURE_DISABLED_BY_DEFAULT);
++
+ void CanvasPerformanceMonitor::CurrentTaskDrawsToContext(
+     CanvasRenderingContext* context) {
+   if (!is_render_task_) {
+@@ -144,7 +149,10 @@ void CanvasPerformanceMonitor::CurrentTaskDrawsToContext(
+     // the metrics must be executed exactly once per render task to avoid
+     // sampling biases that would skew metrics for cases that render to multiple
+     // canvases per render task.
+-    measure_current_task_ = !(task_counter_++ % kSamplingProbabilityInv);
++    static const bool kute_skip =
++        base::FeatureList::IsEnabled(kKuteSkipCanvasPerfSampling);
++    measure_current_task_ =
++        !kute_skip && !(task_counter_++ % kSamplingProbabilityInv);
+ 
+     if (!measure_current_task_) [[likely]] {
+       return;

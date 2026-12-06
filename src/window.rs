@@ -10,8 +10,8 @@ use std::{
 use windows::{
     Win32::{
         Foundation::*,
-        Graphics::Gdi::*,
-        System::{DataExchange::COPYDATASTRUCT, LibraryLoader::GetModuleHandleW},
+        Graphics::{Dwm::*, Gdi::*},
+        System::{DataExchange::COPYDATASTRUCT, LibraryLoader::GetModuleHandleW, Registry::*},
         UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
     },
     core::*,
@@ -20,19 +20,14 @@ use windows::{
 static WINDOW_COUNT: AtomicUsize = AtomicUsize::new(0);
 static BROWSER_COUNT: AtomicUsize = AtomicUsize::new(0);
 const RENDER_STATS_TIMER: usize = 1;
-// shows the window anyway if the browser never arrives
 const SHOW_TIMER: usize = 2;
 const SHOW_TIMEOUT_MS: u32 = 4000;
 
-// cef objects are UI thread only
 thread_local! {
     static BROWSERS: RefCell<HashMap<i32, Browser>> = RefCell::new(HashMap::new());
-    // browser id -> our window, still valid after cef tore down its own windows
     static BROWSER_WINDOWS: RefCell<HashMap<i32, HWND>> = RefCell::new(HashMap::new());
     static MAIN_BROWSER: RefCell<Option<Browser>> = const { RefCell::new(None) };
-    // includes windows whose browser is already gone
     static OUR_WINDOWS: RefCell<Vec<HWND>> = const { RefCell::new(Vec::new()) };
-    // cef CHECKs that set_nestable_tasks_allowed never nests
     static IN_SIZE_MOVE_LOOP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
@@ -58,7 +53,6 @@ impl From<RECT> for Position {
 #[derive(Copy, Clone, serde::Serialize, serde::Deserialize, Default, Debug)]
 pub struct WindowState {
     pub fullscreen: bool,
-    // position is the restore size, this maximizes on top of it
     #[serde(default)]
     pub maximized: bool,
     pub position: Position,
@@ -69,7 +63,6 @@ pub struct Window {
     pub browser: Option<Browser>,
     pub state: WindowState,
     pub is_subwindow: bool,
-    // cef acked the close, next WM_CLOSE destroys the window
     pub closing: bool,
 }
 
@@ -79,16 +72,18 @@ impl Window {
             if self.state.fullscreen {
                 SetWindowLongPtrW(self.hwnd, GWL_STYLE, (WS_VISIBLE.0 | WS_OVERLAPPEDWINDOW.0) as _);
 
+                let position = windowed_position(self.hwnd, self.state.position);
                 SetWindowPos(
                     self.hwnd,
                     Some(HWND_TOP),
-                    self.state.position.left,
-                    self.state.position.top,
-                    self.state.position.right - self.state.position.left,
-                    self.state.position.bottom - self.state.position.top,
+                    position.left,
+                    position.top,
+                    position.right - position.left,
+                    position.bottom - position.top,
                     SWP_NOZORDER | SWP_FRAMECHANGED,
                 )
                 .ok();
+                apply_titlebar_theme(self.hwnd);
                 if self.state.maximized {
                     let _ = ShowWindow(self.hwnd, SW_MAXIMIZE);
                 }
@@ -105,7 +100,6 @@ impl Window {
                     GetWindowRect(self.hwnd, &mut rect).ok();
                 }
                 self.state.position = Position::from(rect);
-                // borderless and still maximized breaks things
                 if self.state.maximized {
                     let _ = ShowWindow(self.hwnd, SW_RESTORE);
                 }
@@ -151,6 +145,62 @@ impl Window {
     }
 }
 
+fn monitor_rect(hwnd: HWND) -> RECT {
+    let mut monitor_info = MONITORINFO {
+        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    unsafe {
+        let _ = GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut monitor_info);
+    }
+    monitor_info.rcMonitor
+}
+
+fn windowed_position(hwnd: HWND, position: Position) -> Position {
+    let monitor = monitor_rect(hwnd);
+    let (width, height) = (position.right - position.left, position.bottom - position.top);
+    let (monitor_width, monitor_height) = (monitor.right - monitor.left, monitor.bottom - monitor.top);
+    if width > 0 && height > 0 && (width < monitor_width || height < monitor_height) {
+        return position;
+    }
+    let (width, height) = ((monitor_width as f32 * 0.8) as i32, (monitor_height as f32 * 0.8) as i32);
+    let left = monitor.left + (monitor_width - width) / 2;
+    let top = monitor.top + (monitor_height - height) / 2;
+    Position {
+        left,
+        top,
+        right: left + width,
+        bottom: top + height,
+    }
+}
+
+fn windows_uses_dark_mode() -> bool {
+    let mut value = 1u32;
+    let mut size = std::mem::size_of::<u32>() as u32;
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
+            w!("AppsUseLightTheme"),
+            RRF_RT_REG_DWORD,
+            None,
+            Some(&mut value as *mut u32 as *mut c_void),
+            Some(&mut size),
+        )
+    };
+    status == ERROR_SUCCESS && value == 0
+}
+
+pub fn apply_titlebar_theme(hwnd: HWND) {
+    let dark = BOOL::from(windows_uses_dark_mode());
+    let size = std::mem::size_of::<BOOL>() as u32;
+    unsafe {
+        if DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark as *const BOOL as *const c_void, size).is_err() {
+            let _ = DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE(19), &dark as *const BOOL as *const c_void, size);
+        }
+    }
+}
+
 pub fn window_from_hwnd(hwnd: HWND) -> Option<&'static mut Window> {
     unsafe {
         if !IsWindow(Some(hwnd)).as_bool() {
@@ -178,7 +228,6 @@ pub fn window_from_browser(browser: &Browser) -> Option<&'static mut Window> {
     window_from_hwnd(hwnd)
 }
 
-// a hidden page stops rendering
 pub fn set_browser_visible(browser: &Browser, visible: bool) {
     let Some(host) = browser.host() else { return };
     let handle = host.window_handle().0;
@@ -199,7 +248,6 @@ pub fn bring_to_front(browser: &Browser) {
         if IsIconic(hwnd).as_bool() {
             let _ = ShowWindow(hwnd, SW_RESTORE);
         }
-        // windows' foreground lock refuses a background app, the taskbar flashes until the player comes back
         if !SetForegroundWindow(hwnd).as_bool() || GetForegroundWindow() != hwnd {
             let _ = FlashWindowEx(&FLASHWINFO {
                 cbSize: size_of::<FLASHWINFO>() as u32,
@@ -214,7 +262,6 @@ pub fn bring_to_front(browser: &Browser) {
     }
 }
 
-// client area in screen pixels, [left, top, right, bottom]
 pub fn client_rect_on_screen(browser: &Browser) -> Option<[i32; 4]> {
     let hwnd = root_hwnd(browser)?;
     unsafe {
@@ -232,7 +279,6 @@ pub fn browser_by_id(id: i32) -> Option<Browser> {
     BROWSERS.with_borrow(|b| b.get(&id).cloned())
 }
 
-// krunker.io/?mod=<name>, opened by a mod's "Use" button
 pub fn is_mod_page(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("https://krunker.io") else { return false };
     let Some(query) = rest.strip_prefix("/?").or_else(|| rest.strip_prefix('?')) else {
@@ -249,7 +295,6 @@ pub fn has_main_browser() -> bool {
     MAIN_BROWSER.with_borrow(|b| b.is_some())
 }
 
-// same as F4 does it: throttle off, pointer released, window to the front
 pub fn load_in_main(url: &str) {
     let Some(browser) = MAIN_BROWSER.with_borrow(|b| b.clone()) else { return };
     modules::devtools::set_cpu_throttling(&browser, 1.0);
@@ -260,7 +305,6 @@ pub fn load_in_main(url: &str) {
     bring_to_front(&browser);
 }
 
-// windows start hidden so there's no black rectangle while the browser comes up
 unsafe fn show_window(window: &Window) {
     unsafe {
         KillTimer(Some(window.hwnd), SHOW_TIMER).ok();
@@ -282,7 +326,6 @@ pub fn attach_browser(browser: &Browser) {
     BROWSER_COUNT.fetch_add(1, Ordering::SeqCst);
     BROWSERS.with_borrow_mut(|b| b.insert(browser.identifier(), browser.clone()));
 
-    // not ours, chromium acting on its own (session restore etc)
     let Some((hwnd, window)) = root_hwnd(browser).and_then(|hwnd| window_from_hwnd(hwnd).map(|w| (hwnd, w))) else {
         debug_print!("window: browser {} has no kute window, closing it", browser.identifier());
         if let Some(host) = browser.host() {
@@ -346,7 +389,6 @@ pub fn detach_browser(browser: &Browser) {
     }
 }
 
-// same path as the title bar's close button, WM_CLOSE asks cef first
 pub fn close_window(browser: &Browser) {
     if let Some(window) = window_from_browser(browser) {
         unsafe {
@@ -366,7 +408,6 @@ pub fn close_all() {
 
 pub fn handle_accelerator_key(browser: &Browser, action: Action) {
     match action {
-        // matchmaker.js handles it
         Action::Matchmaker if utils::config("matchmaker", true) => {}
         Action::NewLobby | Action::Matchmaker => {
             modules::devtools::set_cpu_throttling(browser, 1.0);
@@ -417,7 +458,6 @@ pub fn create_main_window() {
         };
         let hwnd = create_window("Remember Previous", false, Some(state));
         if locked {
-            // on top without focus, no taskbar entry, no input
             unsafe {
                 SetWindowLongPtrW(hwnd, GWL_EXSTYLE, (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE).0 as _);
                 SetWindowPos(
@@ -480,7 +520,6 @@ pub fn create_popup_window(
     client: Option<&mut Option<Client>>,
     settings: Option<&mut BrowserSettings>,
 ) {
-    // missing x/y/width/height fall back to default size, centered
     let mut window_state = None;
     if let Some(features) = features
         && (features.x_set != 0 || features.y_set != 0 || features.width_set != 0 || features.height_set != 0)
@@ -532,7 +571,6 @@ pub fn create_popup_window(
     }
 }
 
-// ask for the exact sizes so windows picks the right ico entry
 unsafe fn set_window_icons(hwnd: HWND, hinstance: HINSTANCE) {
     unsafe {
         for (kind, width, height) in [(ICON_SMALL, SM_CXSMICON, SM_CYSMICON), (ICON_BIG, SM_CXICON, SM_CYICON)] {
@@ -551,7 +589,6 @@ pub fn create_window(start_mode: &str, is_subwindow: bool, init_state: Option<Wi
             Ok(icon) => icon,
             Err(_) => LoadIconW(None, IDI_APPLICATION).unwrap(),
         };
-        // input.rs and the single instance check look for these names, bench must not match
         let class_name = if modules::bench::active() {
             w!("kute_bench")
         } else if is_subwindow {
@@ -559,7 +596,6 @@ pub fn create_window(start_mode: &str, is_subwindow: bool, init_state: Option<Wi
         } else {
             w!("kute_webview")
         };
-        // register once, every popup leaked a brush otherwise
         thread_local! {
             static REGISTERED_CLASSES: RefCell<Vec<PCWSTR>> = const { RefCell::new(Vec::new()) };
         }
@@ -615,7 +651,6 @@ pub fn create_window(start_mode: &str, is_subwindow: bool, init_state: Option<Wi
             match start_mode {
                 "Borderless Fullscreen" => {}
                 "Maximized" => {
-                    // real maximize, not a screen sized window
                     creation_state.fullscreen = false;
                     creation_state.maximized = true;
                     windowed_size(&mut creation_state);
@@ -646,7 +681,6 @@ pub fn create_window(start_mode: &str, is_subwindow: bool, init_state: Option<Wi
             bottom: state.position.bottom,
         };
 
-        // off-screen or monitor gone
         let h_monitor = MonitorFromRect(&rect, MONITOR_DEFAULTTONULL);
         let (x, y, width, height) = if h_monitor.is_invalid() {
             state.fullscreen = false;
@@ -684,12 +718,21 @@ pub fn create_window(start_mode: &str, is_subwindow: bool, init_state: Option<Wi
         )
         .unwrap();
         set_window_icons(hwnd, hinstance);
+        apply_titlebar_theme(hwnd);
 
         if state.fullscreen {
-            // no WS_VISIBLE, show_window has to show it: a window made visible through its style gets no taskbar button
             SetWindowLongPtrW(hwnd, GWL_STYLE, 0);
-            // frame has to be recomputed, otherwise an unpainted strip stays at the right and bottom
-            SetWindowPos(hwnd, None, x, y, width, height, SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOACTIVATE).ok();
+            let monitor = monitor_rect(hwnd);
+            SetWindowPos(
+                hwnd,
+                None,
+                monitor.left,
+                monitor.top,
+                monitor.right - monitor.left,
+                monitor.bottom - monitor.top,
+                SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOACTIVATE,
+            )
+            .ok();
         }
         SetTimer(Some(hwnd), SHOW_TIMER, SHOW_TIMEOUT_MS, None);
 
@@ -725,14 +768,11 @@ unsafe extern "system" fn wnd_proc_setup(hwnd: HWND, msg: u32, wparam: WPARAM, l
     }
 }
 
-// shared by both window kinds, Some when handled
 unsafe fn wnd_proc_common(window: &mut Window, hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<LRESULT> {
     unsafe {
         match msg {
             WM_SETFOCUS => {
                 if let Some(host) = window.browser.as_ref().and_then(|b| b.host()) {
-                    // set_focus leaves win32 focus here, keys were lost until the first click in the page.
-                    // focus from our own child is input.rs parking it on escape, leave that alone
                     let browser_hwnd = HWND(host.window_handle().0.cast());
                     let from = HWND(wparam.0 as _);
                     if !browser_hwnd.is_invalid() && !IsChild(hwnd, from).as_bool() {
@@ -741,8 +781,6 @@ unsafe fn wnd_proc_common(window: &mut Window, hwnd: HWND, msg: u32, wparam: WPA
                     host.set_focus(1);
                 }
             }
-            // the drag loop inside DefWindowProc blocked chromium's tasks, the page froze until the mouse was released
-            // (as in cefclient's root_window_win.cc)
             WM_SYSCOMMAND if matches!(wparam.0 as u32 & 0xFFF0, SC_MOVE | SC_SIZE) && !IN_SIZE_MOVE_LOOP.get() => {
                 IN_SIZE_MOVE_LOOP.set(true);
                 set_nestable_tasks_allowed(1);
@@ -772,6 +810,7 @@ unsafe fn wnd_proc_common(window: &mut Window, hwnd: HWND, msg: u32, wparam: WPA
                 .ok();
                 return Some(LRESULT(0));
             }
+            WM_SETTINGCHANGE => apply_titlebar_theme(hwnd),
             WM_TIMER if wparam.0 == SHOW_TIMER => {
                 debug_print!("window: browser did not arrive in {SHOW_TIMEOUT_MS} ms, showing the window anyway");
                 show_window(window);
@@ -787,7 +826,6 @@ unsafe fn wnd_proc_common(window: &mut Window, hwnd: HWND, msg: u32, wparam: WPA
                 }
             }
             WM_CLOSE => {
-                // ask cef first, it sends WM_CLOSE again from do_close
                 if !window.closing
                     && let Some(host) = window.browser.as_ref().and_then(|b| b.host())
                 {
@@ -800,12 +838,15 @@ unsafe fn wnd_proc_common(window: &mut Window, hwnd: HWND, msg: u32, wparam: WPA
                 KillTimer(Some(hwnd), SHOW_TIMER).ok();
                 OUR_WINDOWS.with_borrow_mut(|windows| windows.retain(|known| *known != hwnd));
                 if !window.is_subwindow {
-                    // GetWindowRect is wrong when maximized or minimized
                     let mut placement = WINDOWPLACEMENT {
                         length: std::mem::size_of::<WINDOWPLACEMENT>() as u32,
                         ..Default::default()
                     };
-                    if GetWindowPlacement(hwnd, &mut placement).is_ok() {
+                    let styles = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
+                    window.state.fullscreen = (styles & WS_OVERLAPPEDWINDOW.0) == 0;
+                    if window.state.fullscreen {
+                        window.state.position = windowed_position(hwnd, window.state.position);
+                    } else if GetWindowPlacement(hwnd, &mut placement).is_ok() {
                         window.state.position = Position::from(placement.rcNormalPosition);
                         window.state.maximized = placement.showCmd == SW_SHOWMAXIMIZED.0 as u32 || IsZoomed(hwnd).as_bool();
                     } else {
@@ -813,8 +854,6 @@ unsafe fn wnd_proc_common(window: &mut Window, hwnd: HWND, msg: u32, wparam: WPA
                         GetWindowRect(hwnd, &mut rect).ok();
                         window.state.position = Position::from(rect);
                     }
-                    let styles = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
-                    window.state.fullscreen = (styles & WS_OVERLAPPEDWINDOW.0) == 0;
                     crate::CONFIG.lock().unwrap().set("lastPosition", window.state);
                 }
 
@@ -844,10 +883,11 @@ unsafe extern "system" fn wnd_proc_main(hwnd: HWND, msg: u32, wparam: WPARAM, lp
 
         match msg {
             WM_MOUSEWHEEL => {
-                // from the input hooks while pointer locked
                 let delta = (utils::HIWORD(wparam.0) as i16) as i32;
                 let scroll_amount = delta as f32 / WHEEL_DELTA as f32;
-                if let Some(browser) = window.browser.as_ref() {
+                if delta != 0
+                    && let Some(browser) = window.browser.as_ref()
+                {
                     bridge::post_json(browser, &format!("{{\"wheel\":{}}}", scroll_amount));
                 }
             }
@@ -857,7 +897,6 @@ unsafe extern "system" fn wnd_proc_main(hwnd: HWND, msg: u32, wparam: WPARAM, lp
                     bridge::post_json(browser, &format!("{{\"rampWheel\":{}}}", delta as f32 / WHEEL_DELTA as f32));
                 }
             }
-            // plugged in or unplugged
             WM_POWERBROADCAST if wparam.0 == PBT_APMPOWERSTATUSCHANGE as usize => modules::power::on_power_change(),
             WM_TIMER if wparam.0 == RENDER_STATS_TIMER => {
                 thread_local! {
@@ -905,7 +944,6 @@ unsafe extern "system" fn wnd_proc_subwindow(hwnd: HWND, msg: u32, wparam: WPARA
 
         match msg {
             WM_COPYDATA => {
-                // only social is left, bring the game back
                 if WINDOW_COUNT.load(Ordering::SeqCst) != 1 {
                     return DefWindowProcW(hwnd, msg, wparam, lparam);
                 }
