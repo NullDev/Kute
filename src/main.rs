@@ -115,6 +115,8 @@ fn main() {
     }
 
     if let Some(process_type) = utils::process_type() {
+        #[cfg(windows)]
+        modules::lifecycle::set_child_crash_filter(&process_type);
         modules::priority::apply_to_self();
         modules::priority::high_qos_self();
         if utils::has_arg("--raise-timer-frequency") {
