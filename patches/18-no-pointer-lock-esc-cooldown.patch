@@ -1,0 +1,35 @@
+diff --git a/chrome/browser/ui/exclusive_access/pointer_lock_controller.cc b/chrome/browser/ui/exclusive_access/pointer_lock_controller.cc
+index 4d2687fdd2..c4329b8d68 100644
+--- a/chrome/browser/ui/exclusive_access/pointer_lock_controller.cc
++++ b/chrome/browser/ui/exclusive_access/pointer_lock_controller.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "chrome/browser/ui/exclusive_access/pointer_lock_controller.h"
+ 
++#include "base/feature_list.h"
+ #include "base/functional/bind.h"
+ #include "chrome/browser/ui/exclusive_access/exclusive_access_context.h"
+ #include "chrome/browser/ui/exclusive_access/exclusive_access_manager.h"
+@@ -26,6 +27,10 @@ namespace {
+ constexpr base::TimeDelta kEffectiveUserEscapeDuration =
+     base::Milliseconds(1250);
+ 
++BASE_FEATURE(kKuteNoPointerLockEscCooldown,
++             "KuteNoPointerLockEscCooldown",
++             base::FEATURE_DISABLED_BY_DEFAULT);
++
+ }  // namespace
+ 
+ PointerLockController::PointerLockController(ExclusiveAccessManager* manager)
+@@ -64,8 +69,9 @@ void PointerLockController::RequestToLockPointer(WebContents* web_contents,
+       }
+       return;
+     }
+-    if (base::TimeTicks::Now() <
+-        last_user_escape_time_ + kEffectiveUserEscapeDuration) {
++    if (!base::FeatureList::IsEnabled(kKuteNoPointerLockEscCooldown) &&
++        base::TimeTicks::Now() <
++            last_user_escape_time_ + kEffectiveUserEscapeDuration) {
+       web_contents->GotResponseToPointerLockRequest(
+           blink::mojom::PointerLockResult::kUserEscapeCooldown);
+       if (lock_state_callback_for_test_) {
