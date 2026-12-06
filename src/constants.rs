@@ -114,3 +114,4 @@ pub const DEFAULT_FLAGS: &str = r#"[
 ]"#;
 
 pub const WIDE_INLINE_CACHES: &str = "--max-valid-polymorphic-map-count=16 --fast-properties-soft-limit=128";
+pub const KEYED_LOAD_STUB_CACHE: &str = "--kute-keyed-load-stub-cache";
