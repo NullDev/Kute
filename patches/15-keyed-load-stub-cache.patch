@@ -1,0 +1,161 @@
+diff --git a/v8/src/codegen/external-reference.cc b/v8/src/codegen/external-reference.cc
+index 71da3f06..6fecc29d 100644
+--- a/v8/src/codegen/external-reference.cc
++++ b/v8/src/codegen/external-reference.cc
+@@ -26,6 +26,7 @@
+ #include "src/handles/handle-scope-implementer-inl.h"
+ #include "src/heap/heap-inl.h"
+ #include "src/heap/heap.h"
++#include "src/ic/handler-configuration-inl.h"
+ #include "src/ic/stub-cache.h"
+ #include "src/interpreter/interpreter.h"
+ #include "src/logging/counters.h"
+@@ -36,6 +37,7 @@
+ #include "src/objects/dictionary-inl.h"
+ #include "src/objects/elements-kind.h"
+ #include "src/objects/elements.h"
++#include "src/objects/field-index-inl.h"
+ #include "src/objects/module.h"
+ #include "src/objects/object-type.h"
+ #include "src/objects/objects-inl.h"
+@@ -869,6 +871,11 @@ ExternalReference ExternalReference::address_of_builtin_subclassing_flag() {
+   return ExternalReference(&v8_flags.builtin_subclassing);
+ }
+ 
++ExternalReference
++ExternalReference::address_of_kute_keyed_load_stub_cache_flag() {
++  return ExternalReference(&v8_flags.kute_keyed_load_stub_cache);
++}
++
+ ExternalReference ExternalReference::address_of_runtime_stats_flag() {
+   return ExternalReference(&TracingFlags::runtime_stats);
+ }
+@@ -1416,6 +1423,36 @@ static Address JSReceiverCreateIdentityHash(Isolate* isolate, Address raw_key) {
+ FUNCTION_REFERENCE(jsreceiver_create_identity_hash,
+                    JSReceiverCreateIdentityHash)
+ 
++// Called by KeyedLoadIC_Megamorphic after a stub cache miss on an object with
++// many own properties whose descriptor search found the name: caches the field
++// handler the IC would compute, so the next load skips the search.
++static int32_t KuteKeyedLoadStubCacheInsert(Isolate* isolate, Address raw_map,
++                                            Address raw_name,
++                                            intptr_t key_index) {
++  DisallowGarbageCollection no_gc;
++  Tagged<Map> map = Cast<Map>(Tagged<Object>(raw_map));
++  Tagged<Name> name = Cast<Name>(Tagged<Object>(raw_name));
++  intptr_t entry = key_index - DescriptorArray::ToKeyIndex(0);
++  if (entry < 0 || entry % DescriptorArray::kEntrySize != 0) return 0;
++  int descriptor = static_cast<int>(entry / DescriptorArray::kEntrySize);
++  if (descriptor >= map->NumberOfOwnDescriptors()) return 0;
++  InternalIndex index(descriptor);
++  PropertyDetails details = map->instance_descriptors()->GetDetails(index);
++  if (details.kind() != PropertyKind::kData ||
++      details.location() != PropertyLocation::kField) {
++    return 0;
++  }
++  FieldIndex field = FieldIndex::ForDetails(map, details);
++  isolate->load_stub_cache()->Set(
++      name, map,
++      LoadHandler::LoadField(field.offset_in_words(), field.is_inobject(),
++                             field.is_double(), index));
++  return 1;
++}
++
++FUNCTION_REFERENCE(kute_keyed_load_stub_cache_insert,
++                   KuteKeyedLoadStubCacheInsert)
++
+ static uint32_t ComputeSeededIntegerHash(Isolate* isolate, int32_t key) {
+   DisallowGarbageCollection no_gc;
+   return ComputeSeededHash(static_cast<uint32_t>(key),
+diff --git a/v8/src/codegen/external-reference.h b/v8/src/codegen/external-reference.h
+index e9387c6d..3e8c31da 100644
+--- a/v8/src/codegen/external-reference.h
++++ b/v8/src/codegen/external-reference.h
+@@ -101,6 +101,9 @@ enum class IsolateFieldId : uint8_t;
+   V(abort_with_sandbox_violation, "abort_with_sandbox_violation")              \
+   V(address_of_log_or_trace_osr, "v8_flags.log_or_trace_osr")                  \
+   V(address_of_builtin_subclassing_flag, "v8_flags.builtin_subclassing")       \
++  V(address_of_kute_keyed_load_stub_cache_flag,                                \
++    "v8_flags.kute_keyed_load_stub_cache")                                     \
++  V(kute_keyed_load_stub_cache_insert, "kute_keyed_load_stub_cache_insert")    \
+   V(address_of_double_abs_constant, "double_absolute_constant")                \
+   V(address_of_double_neg_constant, "double_negate_constant")                  \
+   V(address_of_enable_experimental_regexp_engine,                              \
+diff --git a/v8/src/flags/flag-definitions.h b/v8/src/flags/flag-definitions.h
+index 2b5120ff..f1aa549e 100644
+--- a/v8/src/flags/flag-definitions.h
++++ b/v8/src/flags/flag-definitions.h
+@@ -1233,6 +1233,9 @@ DEFINE_BOOL(use_std_math_pow, true,
+ 
+ // Flags for inline caching and feedback vectors.
+ DEFINE_BOOL(use_ic, true, "use inline caching")
++DEFINE_BOOL(kute_keyed_load_stub_cache, false,
++            "megamorphic keyed loads on objects with many own properties "
++            "probe the stub cache before searching the descriptors")
+ // Note: when fuzzing, it's typically desired to disable it as that allows
+ // reaching higher JIT tiers faster (although a hard implication isn't used, to
+ // avoid having production path untested).
+diff --git a/v8/src/ic/accessor-assembler.cc b/v8/src/ic/accessor-assembler.cc
+index 66b84de8..1f346e86 100644
+--- a/v8/src/ic/accessor-assembler.cc
++++ b/v8/src/ic/accessor-assembler.cc
+@@ -3099,8 +3099,50 @@ void AccessorAssembler::GenericPropertyLoad(
+ 
+     Label if_descriptor_found(this), try_stub_cache(this);
+     TVARIABLE(IntPtrT, var_name_index);
++    TVARIABLE(MaybeObject, var_handler);
++    Label found_handler(this, &var_handler), stub_cache_miss(this);
+     Label* notfound = use_stub_cache == kUseStubCache ? &try_stub_cache
+                                                       : &lookup_prototype_chain;
++    if (use_stub_cache == kUseStubCache) {
++      // Objects with many own properties pay a binary search over their
++      // descriptors on every load, and own properties never reach the stub
++      // cache. With the flag on, probe the stub cache first for them and
++      // cache what the search finds.
++      Label descriptor_lookup(this), cache_first(this), cache_first_miss(this),
++          cache_first_found(this);
++      TNode<Uint8T> flag = Load<Uint8T>(ExternalConstant(
++          ExternalReference::address_of_kute_keyed_load_stub_cache_flag()));
++      GotoIf(Word32Equal(flag, Int32Constant(0)), &descriptor_lookup);
++      GotoIf(IsUndefined(p->vector()), &descriptor_lookup);
++      TNode<Uint32T> nof =
++          DecodeWord32<Map::Bits3::NumberOfOwnDescriptorsBits>(bitfield3);
++      Branch(Uint32LessThanOrEqual(
++                 nof, Uint32Constant(DescriptorArray::kMaxElementsForLinearSearch)),
++             &descriptor_lookup, &cache_first);
++
++      BIND(&cache_first);
++      TryProbeStubCache(isolate()->load_stub_cache(), lookup_start_object,
++                        lookup_start_object_map, name, &found_handler,
++                        &var_handler, &cache_first_miss);
++
++      BIND(&cache_first_miss);
++      DescriptorLookup(name, descriptors, bitfield3, &cache_first_found,
++                       &var_name_index, &stub_cache_miss);
++
++      BIND(&cache_first_found);
++      CallCFunction(
++          ExternalConstant(
++              ExternalReference::kute_keyed_load_stub_cache_insert()),
++          MachineType::Int32(),
++          std::make_pair(MachineType::Pointer(),
++                         ExternalConstant(ExternalReference::isolate_address())),
++          std::make_pair(MachineType::AnyTagged(), lookup_start_object_map),
++          std::make_pair(MachineType::AnyTagged(), name),
++          std::make_pair(MachineType::IntPtr(), var_name_index.value()));
++      Goto(&if_descriptor_found);
++
++      BIND(&descriptor_lookup);
++    }
+     DescriptorLookup(name, descriptors, bitfield3, &if_descriptor_found,
+                      &var_name_index, notfound);
+ 
+@@ -3123,8 +3165,6 @@ void AccessorAssembler::GenericPropertyLoad(
+ 
+       BIND(&stub_cache);
+       Comment("stub cache probe for fast property load");
+-      TVARIABLE(MaybeObject, var_handler);
+-      Label found_handler(this, &var_handler), stub_cache_miss(this);
+       TryProbeStubCache(isolate()->load_stub_cache(), lookup_start_object,
+                         lookup_start_object_map, name, &found_handler,
+                         &var_handler, &stub_cache_miss);
