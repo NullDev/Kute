@@ -1,4 +1,26 @@
 {
+    "protoxJoinButton": {
+        "name": "Join by Link Button",
+        "id": "protoxJoinButton",
+        "description": "Shows the JOIN button in the menu, to join a match from an invite link. Hiding it again needs a page reload",
+        "type": "checkbox",
+        "category": "Protox",
+        "defaultValue": true,
+        "sites": true,
+        "site": "protox.io",
+        "hostFeature": "protox"
+    },
+    "protoxChatNotices": {
+        "name": "Kute Messages in Chat",
+        "id": "protoxChatNotices",
+        "description": "Kute tells you in the game chat what it changed. Only you see these lines",
+        "type": "checkbox",
+        "category": "Protox",
+        "defaultValue": true,
+        "sites": true,
+        "site": "protox.io",
+        "hostFeature": "protox"
+    },
     "autoDetect": {
         "name": "Auto-Detect Best Settings",
         "id": "autoDetect",

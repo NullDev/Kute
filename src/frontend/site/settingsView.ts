@@ -15,6 +15,7 @@ const SLIDER_DELAY_MS = 400;
 
 export function sharedOptions(info: SiteInfo): Option[]{
     return shared.filter((option) => (!option.hostFeature || info.hostFeatures?.includes(option.hostFeature) === true)
+        && (!option.site || option.site === location.hostname)
         && (!option.platforms || option.platforms.includes(info.platform ?? "windows")));
 }
 

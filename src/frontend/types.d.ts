@@ -31,6 +31,7 @@ declare module "site-settings" {
         description?: string;
         needsRestart?: boolean;
         hostFeature?: string;
+        site?: string;
         platforms?: string[];
         min?: number;
         max?: number;
