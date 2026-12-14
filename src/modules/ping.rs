@@ -10,6 +10,7 @@ use std::{
 use crate::{bridge, modules::devtools};
 
 const LOBBY_PORT: u16 = 443;
+const LOCAL_ANSWER_MS: u32 = 2;
 
 static LAST_CONNECTED_LOBBY: Mutex<Option<(String, u16, Option<IpAddr>)>> = Mutex::new(None);
 
@@ -61,11 +62,21 @@ pub fn load(browser: &Browser) {
 pub fn ping(browser_id: i32) {
     std::thread::spawn(move || {
         let Some((addr, port)) = lobby_address() else { return };
-        let timeout = time::Duration::from_secs(1);
-        if let Some(rtt) = tcp_rtt(addr, port, timeout).or_else(|| icmp_rtt(addr, timeout)) {
+        if let Some(rtt) = lowest_rtt(addr, port, time::Duration::from_secs(1)) {
             bridge::post_json_later(browser_id, format!("{{\"pingInfo\":{rtt}}}"));
         }
     });
+}
+
+fn lowest_rtt(ip: IpAddr, port: u16, timeout: time::Duration) -> Option<u32> {
+    let icmp = std::thread::spawn(move || icmp_rtt(ip, timeout));
+    let tcp = tcp_rtt(ip, port, timeout);
+    let icmp = icmp.join().ok().flatten();
+    match (tcp.filter(|&rtt| rtt >= LOCAL_ANSWER_MS), icmp) {
+        (Some(tcp), Some(icmp)) => Some(tcp.min(icmp)),
+        (Some(rtt), None) | (None, Some(rtt)) => Some(rtt),
+        (None, None) => tcp,
+    }
 }
 
 fn tcp_rtt(ip: IpAddr, port: u16, timeout: time::Duration) -> Option<u32> {
@@ -85,10 +96,12 @@ fn icmp_rtt(ip: IpAddr, timeout: time::Duration) -> Option<u32> {
 
 fn region_rtt(ip: IpAddr) -> Option<u32> {
     let timeout = time::Duration::from_millis(1500);
-    if let Some(first) = tcp_rtt(ip, LOBBY_PORT, timeout) {
-        return Some(tcp_rtt(ip, LOBBY_PORT, timeout).map_or(first, |second| first.min(second)));
+    let first = lowest_rtt(ip, LOBBY_PORT, timeout);
+    let second = lowest_rtt(ip, LOBBY_PORT, timeout);
+    match (first, second) {
+        (Some(first), Some(second)) => Some(first.min(second)),
+        (first, second) => first.or(second),
     }
-    (0..2).find_map(|_| icmp_rtt(ip, timeout))
 }
 
 fn lobby_address() -> Option<(IpAddr, u16)> {

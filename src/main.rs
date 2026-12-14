@@ -23,6 +23,8 @@ pub mod modules {
     pub mod bench;
     pub mod bisect;
     pub mod blocklist;
+    #[cfg(windows)]
+    pub mod cef_files;
     pub mod custom_css;
     pub mod dev;
     pub mod devtools;
@@ -113,6 +115,8 @@ fn main() {
     }
 
     if let Some(process_type) = utils::process_type() {
+        #[cfg(windows)]
+        modules::lifecycle::set_child_crash_filter(&process_type);
         modules::priority::apply_to_self();
         modules::priority::high_qos_self();
         if utils::has_arg("--raise-timer-frequency") {
@@ -145,6 +149,10 @@ fn main() {
     {
         modules::lifecycle::set_panic_hook().ok();
         modules::updater::installer_cleanup().ok();
+        #[cfg(windows)]
+        if bench.is_none() {
+            modules::cef_files::check();
+        }
     }
     #[cfg(windows)]
     modules::lifecycle::set_crash_filter();

@@ -15,12 +15,8 @@ use crate::{
     utils,
 };
 
-// the player sees every entry before saving, and the file holds exactly what was shown (minus what they unticked).
-// nothing here runs before the button is pressed
-
 const FORMAT: &str = "kutediag";
 const VERSION: u32 = 1;
-// the page's part: krunker settings and the auto-detect state
 const MAX_PAGE_BYTES: usize = 8 * 1024 * 1024;
 const MAX_LOG_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_DUMP_BYTES: u64 = 32 * 1024 * 1024;
@@ -109,7 +105,6 @@ fn octet(text: &str) -> bool {
     !text.is_empty() && text.len() <= 3 && text.bytes().all(|b| b.is_ascii_digit()) && text.parse::<u32>().is_ok_and(|n| n <= 255)
 }
 
-// every dotted quad except loopback and networks (x.y.0.0, which "Chrome/151.0.0.0" also is). a version with a part over 255 is no address
 fn redact_ipv4(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = String::with_capacity(text.len());
@@ -199,7 +194,6 @@ fn redact_with(text: &str, who: &Identity) -> String {
             text = replace_ignore_case(&text, variant, "<home>", false);
         }
     }
-    // a short name would hit ordinary words
     for (name, with) in [(&who.user, "<user>"), (&who.computer, "<computer>")] {
         if name.len() >= 4 {
             text = replace_ignore_case(&text, name, with, true);
@@ -243,7 +237,6 @@ fn kute_section() -> Value {
     json!({
         "version": env!("CARGO_PKG_VERSION"),
         "platform": std::env::consts::OS,
-        // 0.0.0 until the updater looked, and in builds without it
         "bundle": { "version": *crate::JS_VERSION.lock().unwrap(), "downloadedBytes": downloaded_bundle },
         "update": update,
         "cef": cef_version,
@@ -317,7 +310,6 @@ mod system {
         core::*,
     };
 
-    // names only, never the whole process list. each of these has changed how a player's game ran before
     const KNOWN: [(&str, &str); 20] = [
         ("medal", "Medal"),
         ("rtss", "RivaTuner Statistics Server"),
@@ -376,14 +368,11 @@ mod system {
         let exe = std::env::current_exe().map(|exe| exe.display().to_string()).unwrap_or_default();
         let exe_wide = crate::utils::create_utf_string(&exe);
         json!({
-            // says "Windows 10" on 11 too, the build number tells them apart (22000 and up is 11)
             "product": reg_string(HKEY_LOCAL_MACHINE, nt, w!("ProductName")),
             "displayVersion": reg_string(HKEY_LOCAL_MACHINE, nt, w!("DisplayVersion")),
             "build": reg_string(HKEY_LOCAL_MACHINE, nt, w!("CurrentBuildNumber")),
             "ubr": reg_dword(HKEY_LOCAL_MACHINE, nt, w!("UBR")),
-            // 2 on, 1 off, missing: driver default
             "hardwareGpuScheduling": reg_dword(HKEY_LOCAL_MACHINE, w!("SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers"), w!("HwSchMode")),
-            // 5 turns multiplane overlays off, which takes independent flip away
             "overlayTestMode": reg_dword(HKEY_LOCAL_MACHINE, w!("SOFTWARE\\Microsoft\\Windows\\Dwm"), w!("OverlayTestMode")),
             "gameMode": reg_dword(HKEY_CURRENT_USER, w!("Software\\Microsoft\\GameBar"), w!("AutoGameModeEnabled")),
             "gameDvr": reg_dword(HKEY_CURRENT_USER, w!("System\\GameConfigStore"), w!("GameDVR_Enabled")),
@@ -393,7 +382,6 @@ mod system {
         })
     }
 
-    // the user mode driver version as windows shows it in the device manager, e.g. 32.0.15.6094
     pub fn drivers() -> Value {
         let Ok(factory) = (unsafe { CreateDXGIFactory1::<IDXGIFactory1>() }) else {
             return Value::Null;
@@ -455,7 +443,6 @@ mod system {
         }
     }
 
-    // (this process and its children, known overlay and tool names that run)
     pub fn processes() -> (Value, Value) {
         let own = unsafe { GetCurrentProcessId() };
         let mut kute = vec![process_info(own)];
@@ -534,7 +521,6 @@ mod system {
 }
 
 fn live_section(processes: Value) -> Value {
-    // rates need two collections, the first one may come back empty
     crate::modules::load::sample();
     std::thread::sleep(Duration::from_millis(500));
     let load = crate::modules::load::sample();
@@ -633,6 +619,31 @@ fn build(specs: Value, page: Value) -> Collected {
             data,
         });
     }
+    let child_log = dir.join(crate::modules::lifecycle::CHILD_CRASH_LOG);
+    if let Ok(text) = fs::read_to_string(&child_log) {
+        entries.push(Entry {
+            name: crate::modules::lifecycle::CHILD_CRASH_LOG.to_string(),
+            kind: "text",
+            note: "crashes of Kute's page, graphics and helper processes".to_string(),
+            data: redact(&text).into_bytes(),
+        });
+    }
+    for kind in ["renderer", "gpu-process", "utility"] {
+        let dump = dir.join(format!("crash-{kind}.dmp"));
+        if fs::metadata(&dump).is_ok_and(|meta| meta.len() <= MAX_DUMP_BYTES)
+            && let Ok(data) = fs::read(&dump)
+        {
+            entries.push(Entry {
+                name: format!("crash-{kind}.dmp"),
+                kind: "binary",
+                note: format!(
+                    "memory snapshot of the last {kind} crash, {}. can hold anything that process had in memory at that moment",
+                    age_note(&dump)
+                ),
+                data,
+            });
+        }
+    }
     let cef_log = dir.join("cef_debug.log");
     if let Some(data) = read_tail(&cef_log, MAX_LOG_BYTES) {
         entries.push(Entry {
@@ -680,7 +691,6 @@ fn preview(collected: &Collected) -> Value {
     json!({ "entries": entries, "compressed": zipped(collected, &[]).len() })
 }
 
-/// collects everything off the ui thread and answers with a preview of each entry
 pub fn collect(browser_id: i32, specs: Value, page_json: String) {
     if page_json.len() > MAX_PAGE_BYTES || BUSY.swap(true, Ordering::SeqCst) {
         return;
@@ -695,7 +705,6 @@ pub fn collect(browser_id: i32, specs: Value, page_json: String) {
     });
 }
 
-/// writes the previewed entries minus the excluded ones into Downloads and shows the file
 pub fn save(browser_id: i32, excluded_json: &str) {
     let excluded: Vec<String> = serde_json::from_str(excluded_json).unwrap_or_default();
     std::thread::spawn(move || {
@@ -719,7 +728,6 @@ pub fn save(browser_id: i32, excluded_json: &str) {
     });
 }
 
-// civil date from days since 1970 (howard hinnant's algorithm), no date crate for one file name
 #[cfg(any(windows, test))]
 fn today() -> (u32, u32, u32) {
     let days = (SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|time| time.as_secs()).unwrap_or(0) / 86_400) as i64 + 719_468;
@@ -734,7 +742,6 @@ fn today() -> (u32, u32, u32) {
     (year as u32, month as u32, day as u32)
 }
 
-/// the recovery dialog before cef starts: no page, so no krunker settings and no auto-detect state
 #[cfg(windows)]
 pub fn save_without_page() {
     let (year, month, day) = today();
@@ -765,7 +772,6 @@ mod tests {
         assert_eq!(redact_with("\"C:\\\\Users\\\\Alice\\\\x\"", &who), "\"<home>\\\\x\"");
         assert_eq!(redact_with("c:/users/alice/x", &who), "<home>/x");
         assert_eq!(redact_with("hi Alice on DESKTOP-ABC123", &who), "hi <user> on <computer>");
-        // only whole words, "Alicetown" stays
         assert_eq!(redact_with("Alicetown", &who), "Alicetown");
     }
 

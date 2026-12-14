@@ -45,8 +45,73 @@ fn crash_log_path() -> std::path::PathBuf {
     utils::settings_dir().join("crash_log.txt")
 }
 
-// a crash inside libcef or a driver is no rust panic: the panic hook never runs and the client just vanishes
-// (three "it randomly closes" reports without a crash_log.txt, 2026-10-09)
+#[cfg(windows)]
+static CHILD_KIND: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+pub const CHILD_CRASH_LOG: &str = "child_crashes.txt";
+const CHILD_CRASH_LINES: usize = 50;
+
+#[cfg(windows)]
+const FATAL_CODES: [u32; 3] = [0x80000003, 0xC000001D, 0xE0000008];
+
+#[cfg(windows)]
+pub fn set_child_crash_filter(kind: &str) {
+    CHILD_KIND.set(kind.to_string()).ok();
+    unsafe {
+        AddVectoredExceptionHandler(1, Some(child_fatal_handler));
+        SetUnhandledExceptionFilter(Some(child_crash_filter));
+    }
+}
+
+#[cfg(windows)]
+unsafe extern "system" fn child_fatal_handler(info: *mut EXCEPTION_POINTERS) -> i32 {
+    unsafe {
+        let record = if info.is_null() { std::ptr::null() } else { (*info).ExceptionRecord };
+        if !record.is_null() && FATAL_CODES.contains(&((*record).ExceptionCode.0 as u32)) {
+            child_crash_filter(info);
+        }
+    }
+    EXCEPTION_CONTINUE_SEARCH
+}
+
+#[cfg(windows)]
+unsafe extern "system" fn child_crash_filter(info: *const EXCEPTION_POINTERS) -> i32 {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static ONCE: AtomicBool = AtomicBool::new(false);
+    if ONCE.swap(true, Ordering::SeqCst) {
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
+    unsafe {
+        let record = if info.is_null() { std::ptr::null() } else { (*info).ExceptionRecord };
+        let (code, address) = if record.is_null() {
+            (0u32, 0usize)
+        } else {
+            ((*record).ExceptionCode.0 as u32, (*record).ExceptionAddress as usize)
+        };
+        let kind = CHILD_KIND.get().map(String::as_str).unwrap_or("child");
+        let dir = utils::settings_dir();
+        fs::create_dir_all(&dir).ok();
+        let dumped = write_minidump(&dir.join(format!("crash-{kind}.dmp")), info);
+        let seconds = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|time| time.as_secs())
+            .unwrap_or(0);
+        let line = format!(
+            "{seconds} {} {kind} pid {} exception {code:#010x} at {}{}",
+            env!("CARGO_PKG_VERSION"),
+            GetCurrentProcessId(),
+            module_offset(address),
+            if dumped { "" } else { ", no dump" }
+        );
+        let path = dir.join(CHILD_CRASH_LOG);
+        let mut lines: Vec<String> = fs::read_to_string(&path).unwrap_or_default().lines().map(str::to_string).collect();
+        lines.push(line);
+        let excess = lines.len().saturating_sub(CHILD_CRASH_LINES);
+        fs::write(&path, lines[excess..].join("\n") + "\n").ok();
+    }
+    EXCEPTION_CONTINUE_SEARCH
+}
+
 #[cfg(windows)]
 pub fn set_crash_filter() {
     unsafe {
@@ -127,7 +192,6 @@ unsafe fn module_offset(address: usize) -> String {
     format!("{file}+{:#x} ({address:#x})", address - module.0 as usize)
 }
 
-// stacks, threads and the module list, a few MB, stays on the pc like crash_log.txt
 #[cfg(windows)]
 unsafe fn write_minidump(path: &std::path::Path, info: *const EXCEPTION_POINTERS) -> bool {
     unsafe {
@@ -227,16 +291,13 @@ pub fn set_panic_hook() -> io::Result<()> {
 
 const WAIT_PID_ARG: &str = "--wait-pid=";
 
-// spawns a client that waits for this one, then closes normally so config and profile get released
 pub fn restart() {
     let args: Vec<String> = crate::LAUNCH_ARGS.lock().unwrap().clone();
-    // inside an AppImage current_exe is the temporary mount, the file to start again is $APPIMAGE
     #[cfg(target_os = "linux")]
     let exe = env::var_os("APPIMAGE").map(std::path::PathBuf::from).ok_or(()).or_else(|_| env::current_exe());
     #[cfg(windows)]
     let exe = env::current_exe();
     if let Ok(exe) = exe {
-        // the new client decides its own session overrides
         process::Command::new(exe)
             .args(args)
             .arg(wait_pid_arg())
@@ -247,7 +308,6 @@ pub fn restart() {
     crate::window::close_all();
 }
 
-// after restart() the old client still holds the mutex and the profile
 pub fn wait_for_previous_instance() {
     let Some(pid) = env::args().find_map(|arg| arg.strip_prefix(WAIT_PID_ARG).and_then(|pid| pid.parse::<u32>().ok())) else {
         return;

@@ -2,11 +2,13 @@ use crate::{
     constants, debug_print,
     utils::{self, create_utf_string},
 };
+use base64::{Engine, engine::general_purpose::STANDARD};
 use cef::{rc::*, *};
 use std::{
     cell::{Cell, RefCell},
     env, fs,
     io::{self, Read, Write},
+    mem,
     os::windows::process::CommandExt,
     path::{Path, PathBuf},
     process,
@@ -14,13 +16,18 @@ use std::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering},
     },
-    time::Duration,
+    time::{self, Duration},
 };
 use windows::{
     Win32::Foundation::*,
     Win32::Security::Cryptography::{BCRYPT_HASH_HANDLE, BCRYPT_SHA256_ALG_HANDLE, BCryptCreateHash, BCryptDestroyHash, BCryptFinishHash, BCryptHashData},
     Win32::System::ApplicationInstallationAndServicing::{ACTCTXW, ActivateActCtx, CreateActCtxW},
+    Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS},
     Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW},
+    Win32::System::Threading::{
+        CREATE_NO_WINDOW, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+        QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
+    },
     Win32::UI::Controls::*,
     Win32::UI::Shell::ShellExecuteW,
     Win32::UI::WindowsAndMessaging::*,
@@ -856,9 +863,12 @@ pub fn install_pending() {
         .join("msiexec.exe");
     let args = msiexec_args(&pending.msi, pending.relaunch, &utils::settings_dir().join("update.log"));
     debug_print!("updater: msiexec {args}");
-    let mut command = process::Command::new(msiexec);
-    command.raw_arg(args);
-    if let Err(error) = command.spawn() {
+    end_other_instances();
+    let started = start_after_exit(&msiexec, &args).or_else(|error| {
+        debug_print!("updater: waiting for the exit failed ({error}), starting msiexec right away");
+        process::Command::new(&msiexec).raw_arg(&args).spawn()
+    });
+    if let Err(error) = started {
         debug_print!("updater: msiexec did not start: {error}");
         let text = create_utf_string(format!(
             "Kute could not start the installer of the update ({error}).
@@ -871,6 +881,82 @@ Run it yourself before you open Kute again, or get the installer from the downlo
         ));
         unsafe { MessageBoxW(None, PCWSTR(text.as_ptr()), w!("Kute update"), MB_ICONWARNING | MB_OK) };
     }
+}
+
+fn end_other_instances() {
+    let Ok(exe) = env::current_exe() else { return };
+    let exe = exe.to_string_lossy().to_lowercase();
+    let own = process::id();
+    let mut handles = Vec::new();
+    unsafe {
+        let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+            return;
+        };
+        let mut entry = PROCESSENTRY32W {
+            dwSize: mem::size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+        if Process32FirstW(snapshot, &mut entry).is_ok() {
+            loop {
+                let name = String::from_utf16_lossy(&entry.szExeFile).trim_end_matches('\0').to_lowercase();
+                if entry.th32ProcessID != own
+                    && name == "kute.exe"
+                    && let Ok(handle) = OpenProcess(
+                        PROCESS_TERMINATE | PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION,
+                        false,
+                        entry.th32ProcessID,
+                    )
+                {
+                    if image_path(handle).is_some_and(|path| path.to_lowercase() == exe) {
+                        handles.push(handle);
+                    } else {
+                        CloseHandle(handle).ok();
+                    }
+                }
+                if Process32NextW(snapshot, &mut entry).is_err() {
+                    break;
+                }
+            }
+        }
+        CloseHandle(snapshot).ok();
+        let deadline = time::Instant::now() + Duration::from_secs(3);
+        for handle in handles {
+            let left = deadline.saturating_duration_since(time::Instant::now()).as_millis() as u32;
+            if WaitForSingleObject(handle, left) != WAIT_OBJECT_0 {
+                debug_print!("updater: ending a kute.exe that did not exit");
+                TerminateProcess(handle, 1).ok();
+                WaitForSingleObject(handle, 2000);
+            }
+            CloseHandle(handle).ok();
+        }
+    }
+}
+
+unsafe fn image_path(handle: HANDLE) -> Option<String> {
+    let mut buffer = [0u16; 1024];
+    let mut length = buffer.len() as u32;
+    unsafe { QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, PWSTR(buffer.as_mut_ptr()), &mut length) }.ok()?;
+    Some(String::from_utf16_lossy(&buffer[..length as usize]))
+}
+
+fn start_after_exit(msiexec: &Path, args: &str) -> io::Result<process::Child> {
+    let quote = |text: &str| text.replace('\'', "''");
+    let script = format!(
+        "Wait-Process -Id {} -Timeout 60 -ErrorAction SilentlyContinue; Start-Process -FilePath '{}' -ArgumentList '{}'",
+        process::id(),
+        quote(&msiexec.to_string_lossy()),
+        quote(args)
+    );
+    let encoded = STANDARD.encode(script.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<u8>>());
+    let powershell = PathBuf::from(env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".to_string()))
+        .join("System32")
+        .join("WindowsPowerShell")
+        .join("v1.0")
+        .join("powershell.exe");
+    process::Command::new(powershell)
+        .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", &encoded])
+        .creation_flags(CREATE_NO_WINDOW.0)
+        .spawn()
 }
 
 pub fn installer_cleanup() -> io::Result<()> {
