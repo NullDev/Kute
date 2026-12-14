@@ -397,6 +397,13 @@ wrap_load_handler! {
             }
         }
 
+        fn on_load_end(&self, browser: Option<&mut Browser>, frame: Option<&mut Frame>, _http_status_code: ::std::os::raw::c_int) {
+            let (Some(browser), Some(frame)) = (browser, frame) else { return };
+            if browser.is_popup() == 0 && frame.is_main() != 0 {
+                modules::sites::document_loaded(browser);
+            }
+        }
+
         fn on_load_error(
             &self,
             browser: Option<&mut Browser>,

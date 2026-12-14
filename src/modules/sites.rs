@@ -4,7 +4,7 @@ use cef::{rc::*, *};
 use serde_json::{Map, Value, json};
 use std::{
     cell::RefCell,
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     sync::{
         LazyLock, Mutex, OnceLock,
         atomic::{AtomicU8, Ordering},
@@ -88,12 +88,27 @@ fn leave_krunker(browser: &Browser) {
     }
 }
 
+type Presence = Option<(String, String)>;
+
+static SHOWN: Mutex<Option<Presence>> = Mutex::new(None);
+
+fn presence_of(url: &str) -> Presence {
+    let host = host_of(url)?;
+    let site = saved_sites().into_iter().find(|site| host_of(&site.url) == Some(host))?;
+    Some((site.name, modules::protox::activity(url).unwrap_or(host).to_string()))
+}
+
 fn show_presence(url: &str) {
-    let saved = host_of(url).and_then(|host| saved_sites().into_iter().find(|site| host_of(&site.url) == Some(host)));
-    match saved {
-        Some(site) => modules::discord::show_site(site.name, host_of(url).unwrap_or_default().to_string()),
+    let wanted = presence_of(url);
+    let mut shown = SHOWN.lock().unwrap();
+    if shown.as_ref() == Some(&wanted) {
+        return;
+    }
+    match &wanted {
+        Some((name, state)) => modules::discord::show_site(name.clone(), state.clone()),
         None => modules::discord::clear(),
     }
+    *shown = Some(wanted);
 }
 
 fn entered(browser: &Browser, url: &str) {
@@ -101,17 +116,19 @@ fn entered(browser: &Browser, url: &str) {
     if mode == Mode::Other {
         return;
     }
-    let previous = std::mem::replace(&mut *MAIN_URL.lock().unwrap(), url.to_string());
+    *MAIN_URL.lock().unwrap() = url.to_string();
     let before = main_mode();
     MAIN_MODE.store(mode as u8, Ordering::Relaxed);
     match (before, mode) {
         (Mode::Krunker, Mode::Site) => {
             leave_krunker(browser);
+            *SHOWN.lock().unwrap() = None;
             show_presence(url);
         }
-        (Mode::Site, Mode::Site) if host_of(&previous) != host_of(url) => show_presence(url),
+        (Mode::Site, Mode::Site) => show_presence(url),
         (Mode::Site, Mode::Krunker) => {
             modules::discord::clear();
+            *SHOWN.lock().unwrap() = None;
             forget();
         }
         _ => {}
@@ -120,6 +137,12 @@ fn entered(browser: &Browser, url: &str) {
 
 pub fn main_navigated(browser: &Browser, url: &str) {
     entered(browser, url);
+}
+
+pub fn document_loaded(browser: &Browser) {
+    if main_mode() == Mode::Site {
+        modules::protox::page_loaded(browser);
+    }
 }
 
 pub fn document_started(browser: &Browser, url: &str) {
@@ -310,7 +333,11 @@ pub fn start_url() -> String {
     if let Some(url) = arg_url(OPEN_ARG).or_else(|| arg_url(SITE_ARG)) {
         return url;
     }
-    if crate::LAUNCH_ARGS.lock().unwrap().iter().any(|arg| !arg.starts_with("--")) {
+    let plain: Vec<String> = crate::LAUNCH_ARGS.lock().unwrap().iter().filter(|arg| !arg.starts_with("--")).cloned().collect();
+    if let Some(link) = official_link(plain.iter().map(String::as_str)) {
+        return link.to_string();
+    }
+    if !plain.is_empty() {
         return krunker;
     }
     let start = utils::config("startSite", String::new());
@@ -327,7 +354,8 @@ pub fn restart_arg() -> Option<String> {
 }
 
 pub fn take_args(args: &str) -> bool {
-    let Some(url) = args.split_whitespace().find_map(|arg| arg.strip_prefix(SITE_ARG)) else {
+    let named = args.split_whitespace().find_map(|arg| arg.strip_prefix(SITE_ARG));
+    let Some(url) = named.or_else(|| official_link(args.split_whitespace())) else {
         return false;
     };
     open(url);
@@ -337,6 +365,50 @@ pub fn take_args(args: &str) -> bool {
 struct Site {
     url: String,
     name: String,
+}
+
+static OFFICIAL: LazyLock<Vec<Site>> = LazyLock::new(|| clean_sites(&serde_json::from_str(include_str!("../officialSites.json")).unwrap_or_default()));
+
+fn official(url: &str) -> bool {
+    url.starts_with("https://") && OFFICIAL.iter().any(|site| host_of(&site.url) == host_of(url))
+}
+
+fn official_link<'a>(mut args: impl Iterator<Item = &'a str>) -> Option<&'a str> {
+    args.find(|arg| valid_url(arg) && official(arg))
+}
+
+fn with_presets(sites: &mut Vec<Site>, offered: &mut Vec<String>) -> bool {
+    let known = offered.len();
+    for preset in OFFICIAL.iter() {
+        let Some(host) = host_of(&preset.url) else { continue };
+        if offered.iter().any(|seen| seen == host) {
+            continue;
+        }
+        offered.push(host.to_string());
+        if sites.len() < MAX_SITES && !sites.iter().any(|site| host_of(&site.url) == Some(host)) {
+            sites.push(Site {
+                url: preset.url.clone(),
+                name: preset.name.clone(),
+            });
+        }
+    }
+    offered.len() != known
+}
+
+pub fn seed_presets() {
+    if std::env::var_os(modules::recovery::ENV).is_some() {
+        return;
+    }
+    let mut config = crate::CONFIG.lock().unwrap();
+    let mut sites = clean_sites(&config.get::<Value>("sites").unwrap_or_default());
+    let mut offered: Vec<String> = config.get("sitePresets").unwrap_or_default();
+    if !with_presets(&mut sites, &mut offered) {
+        return;
+    }
+    config.set("sites", sites_json(&sites));
+    config.set("sitePresets", offered);
+    drop(config);
+    crate::config::save_soon();
 }
 
 fn clean_name(name: &str) -> String {
@@ -405,7 +477,7 @@ pub fn store(setting: &str, value: &Value) {
 }
 
 struct Shared {
-    all: HashSet<String>,
+    all: HashMap<String, String>,
     restart_only: Vec<String>,
 }
 
@@ -413,7 +485,11 @@ static SHARED: LazyLock<Shared> = LazyLock::new(|| {
     let settings: Map<String, Value> = serde_json::from_str(include_str!("../cSettings.json")).unwrap_or_default();
     let shared = |info: &&Value| info["sites"].as_bool() == Some(true);
     Shared {
-        all: settings.iter().filter(|(_, info)| shared(info)).map(|(id, _)| id.clone()).collect(),
+        all: settings
+            .iter()
+            .filter(|(_, info)| shared(info))
+            .map(|(id, info)| (id.clone(), info["name"].as_str().unwrap_or(id).to_string()))
+            .collect(),
         restart_only: settings
             .iter()
             .filter(|(_, info)| shared(info) && info["needsRestart"].as_bool() == Some(true))
@@ -441,7 +517,7 @@ fn send_info(browser: &Browser, context: i32) {
     let mut data = Map::new();
     {
         let config = crate::CONFIG.lock().unwrap();
-        for id in &SHARED.all {
+        for id in SHARED.all.keys() {
             if let Some(value) = config.get::<Value>(id) {
                 data.insert(id.clone(), value);
             }
@@ -484,7 +560,13 @@ fn handle_message(browser: &Browser, context: i32, message: &str) {
             send_info(browser, context);
             modules::recovery::milestone("loaded");
         }
-        ["set-config", setting, value] if SHARED.all.contains(*setting) => handlers::apply_setting(browser, setting, value),
+        ["set-config", setting, value] => {
+            if let Some(name) = SHARED.all.get(*setting) {
+                handlers::apply_setting(browser, setting, value);
+                modules::protox::setting_changed(browser, setting, name, value, SHARED.restart_only.iter().any(|id| id == setting));
+            }
+        }
+        ["playing"] => modules::protox::playing(browser),
         ["restart"] => modules::lifecycle::restart(),
         ["close"] => window::close_all(),
         _ => {}
@@ -575,11 +657,48 @@ mod tests {
 
     #[test]
     fn only_marked_settings_are_shared() {
-        assert!(SHARED.all.contains("gameFpsLimit"));
-        assert!(SHARED.all.contains("hardFlip"));
+        assert_eq!(SHARED.all.get("gameFpsLimit").map(String::as_str), Some("FPS Limit"));
+        assert!(SHARED.all.contains_key("hardFlip"));
+        assert!(SHARED.all.contains_key("protoxJoinButton"));
         for krunker_only in ["userscripts", "swapper", "accountManager", "customCss", "disableBundleUpdates", "rawInput"] {
-            assert!(!SHARED.all.contains(krunker_only), "{krunker_only}");
+            assert!(!SHARED.all.contains_key(krunker_only), "{krunker_only}");
         }
-        assert!(SHARED.restart_only.iter().all(|id| SHARED.all.contains(id)));
+        assert!(SHARED.restart_only.iter().all(|id| SHARED.all.contains_key(id)));
+    }
+
+    #[test]
+    fn official_sites() {
+        assert!(official("https://protox.io/play?match=EU:abc"));
+        assert!(!official("http://protox.io/"));
+        assert!(!official("https://protox.io.example.com/"));
+        assert!(!official("https://venge.io/"));
+        let args = [
+            "--flag",
+            "https://krunker.io/?game=FRA:abc",
+            "https://venge.io/",
+            "https://protox.io/play?match=EU:abc",
+        ];
+        assert_eq!(official_link(args.into_iter()), Some("https://protox.io/play?match=EU:abc"));
+        assert_eq!(official_link(["https://krunker.io/?game=FRA:abc"].into_iter()), None);
+    }
+
+    #[test]
+    fn presets_are_offered_once() {
+        let mut sites = clean_sites(&json!([{ "url": "https://venge.io/", "name": "Venge" }]));
+        let mut offered = Vec::new();
+        assert!(with_presets(&mut sites, &mut offered));
+        let urls: Vec<&str> = sites.iter().map(|site| site.url.as_str()).collect();
+        assert_eq!(urls, ["https://venge.io/", "https://protox.io/"]);
+        assert_eq!(offered, ["protox.io"]);
+
+        sites.retain(|site| site.url != "https://protox.io/");
+        assert!(!with_presets(&mut sites, &mut offered));
+        assert_eq!(sites.len(), 1);
+
+        let mut own = clean_sites(&json!([{ "url": "https://protox.io/play", "name": "mine" }]));
+        let mut fresh = Vec::new();
+        assert!(with_presets(&mut own, &mut fresh));
+        assert_eq!(own.len(), 1);
+        assert_eq!(own[0].name, "mine");
     }
 }
