@@ -36,6 +36,7 @@ class SiteMenu {
     restartPending: boolean;
     outside = new AbortController();
     mounted = 0;
+    played = false;
     retry = 0;
     parent: Element | null = null;
     watcher = new MutationObserver(() => this.mount(false));
@@ -111,6 +112,10 @@ class SiteMenu {
         this.root.hidden = !reachable;
         if (reachable) this.mount(true);
         else this.close();
+        if (document.pointerLockElement !== null && !this.played){
+            this.played = true;
+            this.bridge.postMessage("playing");
+        }
     }
 
     place(): void{
