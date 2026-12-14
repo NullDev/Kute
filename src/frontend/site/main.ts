@@ -10,6 +10,7 @@ const RECEIVE = "kuteReceive";
 const LOADED = "kuteSite";
 const REMOUNT_MS = 1000;
 const SIZE = 36;
+const PANEL_WIDTH = 400;
 const MARGIN = 8;
 const DRAG_PX = 4;
 const DEFAULT_SPOT = { x: 1, y: 0.5 };
@@ -124,6 +125,17 @@ class SiteMenu {
         if (!this.panel) return;
         const box = this.launcher.getBoundingClientRect();
         const { style } = this.panel;
+        const leftRoom = box.left - 2 * MARGIN;
+        const rightRoom = window.innerWidth - box.right - 2 * MARGIN;
+        if (Math.max(leftRoom, rightRoom) >= PANEL_WIDTH){
+            const before = leftRoom >= rightRoom;
+            style.left = before ? "" : `${Math.round(box.right + MARGIN)}px`;
+            style.right = before ? `${Math.round(window.innerWidth - box.left + MARGIN)}px` : "";
+            style.top = `${MARGIN}px`;
+            style.bottom = "";
+            style.maxHeight = `${Math.max(160, window.innerHeight - 2 * MARGIN)}px`;
+            return;
+        }
         const below = box.top + SIZE / 2 < window.innerHeight / 2;
         const room = below ? window.innerHeight - box.bottom : box.top;
         style.left = box.left + SIZE / 2 < window.innerWidth / 2 ? `${MARGIN}px` : "";
