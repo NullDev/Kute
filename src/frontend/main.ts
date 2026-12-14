@@ -164,6 +164,17 @@ Object.defineProperty(window, "gameLoaded", {
             "beforebegin",
             `<div onclick='${globalRef}.openKuteSettings()' class="menuItem ${svelteCode}"><span class="material-icons menuItemIcon ${svelteCode}">settings</span><div class="menuItemTitle ${svelteCode}">Kute Settings${versionTag}</div></div>`,
         );
+        if (kute.hostFeatures?.includes("sites")){
+            getElement("#clientExit").insertAdjacentHTML(
+                "beforebegin",
+                `<div onclick='${globalRef}.otherGames.open()' class="menuItem ${svelteCode}"><span class="material-icons menuItemIcon ${svelteCode}">sports_esports</span><div class="menuItemTitle ${svelteCode}">Other Games</div></div>`,
+            );
+        }
+        kute.otherGames = {
+            open: (): void => {
+                import("./modules/otherGames").then((module) => module.open()).catch(() => {});
+            },
+        };
         import("./notifications");
         import("./settings");
         import("./modules/changelog");
