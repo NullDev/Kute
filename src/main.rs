@@ -81,6 +81,7 @@ pub mod modules {
     #[cfg(target_os = "linux")]
     pub use crate::linux::replay;
     pub mod resource;
+    pub mod sites;
     pub mod skybox;
     pub mod sounds;
     #[cfg(windows)]
