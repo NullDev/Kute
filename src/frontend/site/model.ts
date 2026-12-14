@@ -1,3 +1,5 @@
+import official from "../../officialSites.json";
+
 export interface SavedSite {
     url: string;
     name: string;
@@ -23,6 +25,11 @@ export function hostOf(url: string): string{
 export function isKrunker(url: string): boolean{
     const host = hostOf(url);
     return host === "krunker.io" || host.endsWith(".krunker.io");
+}
+
+export function supported(url: string): boolean{
+    const host = hostOf(url);
+    return host !== "" && official.some((site) => hostOf(site.url) === host);
 }
 
 export function cleanUrl(input: string): string | null{

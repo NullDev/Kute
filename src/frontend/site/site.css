@@ -210,6 +210,17 @@ button {
 	color: #999;
 }
 
+.tag {
+	flex: none;
+	padding: 2px 7px;
+	border-radius: 999px;
+	font-size: 10px;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: #35e0e8;
+	box-shadow: inset 0 0 0 1px rgba(53, 224, 232, 0.45);
+}
+
 .icon {
 	flex: none;
 	width: 26px;

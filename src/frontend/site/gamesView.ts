@@ -1,5 +1,5 @@
 import { h } from "./dom";
-import { KRUNKER_URL, Sites, cleanUrl, hostOf, isKrunker, nameFor, type SavedSite } from "./model";
+import { KRUNKER_URL, Sites, cleanUrl, hostOf, isKrunker, nameFor, supported, type SavedSite } from "./model";
 
 const COLORS = ["#35e0e8", "#f5479b", "#5ce05a", "#ffd54f", "#b388ff", "#ff8a65", "#4fc3f7", "#aed581"];
 
@@ -63,6 +63,7 @@ export class GamesView {
         return h("div", { className: here ? "row here" : "row", onclick: () => this.visit(site.url) },
             avatar(site.name, hostOf(site.url)),
             h("span", { className: "names" }, h("b", null, site.name), h("small", null, hostOf(site.url))),
+            supported(site.url) ? h("span", { className: "tag", title: "Kute has its own features for this game" }, "Supported") : null,
             this.star(site.url),
             h("button", {
                 className: "icon",
@@ -135,7 +136,7 @@ export class GamesView {
     }
 
     addRow(): HTMLElement{
-        const input = h("input", { className: "field", value: this.draft, placeholder: "Site address, for example protox.io", spellcheck: false });
+        const input = h("input", { className: "field", value: this.draft, placeholder: "Site address or game link", spellcheck: false });
         const read = (): string | null => {
             this.draft = input.value;
             const cleaned = cleanUrl(input.value);
