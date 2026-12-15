@@ -153,6 +153,7 @@ declare var chrome: { webview: WebViewBridge };
 declare var closeClient: () => void;
 declare var OffCliV: boolean;
 declare var gameLoaded: boolean;
+declare var spectating: boolean | undefined;
 
 declare var windows: any[];
 declare var SOUND: KrunkerSound;
