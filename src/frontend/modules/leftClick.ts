@@ -7,13 +7,14 @@ const FEATURE = "left-click-f20";
 
 let told: boolean | undefined;
 
-function read(slot: string): number{
-    return Number(localStorage.getItem(slot) ?? -1);
+function read(slot: string): number | null{
+    const value = localStorage.getItem(slot);
+    return value === null ? null : Number(value);
 }
 
 function altSlotTaken(): boolean{
     const alt = read(ALT_SLOT);
-    return alt !== -1 && alt !== F20;
+    return alt !== null && alt !== F20;
 }
 
 export function hostSupports(): boolean{
@@ -41,3 +42,4 @@ export function syncLeftClick(): void{
     told = f20;
     window.chrome.webview.postMessage(`left-click-f20, ${f20}`);
 }
+
