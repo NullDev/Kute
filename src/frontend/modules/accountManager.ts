@@ -1,4 +1,5 @@
 import { kute } from "../client";
+import { dressHeaderItem } from "../headerItem";
 import { getElement, getInput, checkCompMode, request } from "../utils";
 import { confirmPopup } from "./confirmPopup";
 import { holdRestart, restart } from "./sessionRecovery";
@@ -98,6 +99,7 @@ class AccountManager {
             "display: block; padding-top: 7px; padding-bottom: 22px; font-size: 25px!important; padding-bottom: 22px; margin-top: 7px; height: 21px; line-height: 35px; width: 162px; font-size:20px!important; margin-left: 3px;";
 
         this.headerSeparator = document.createElement("div");
+        this.headerSeparator.id = "kuteAccountsSeparator";
         this.headerSeparator.style.cssText = "width: 4px; height: 35px; margin: 0 6px; background: rgba(255, 255, 255, 0.12); flex-shrink: 0;";
         this.headerItem = document.createElement("div");
         this.headerItem.style.cssText =
@@ -217,12 +219,7 @@ class AccountManager {
         const right = document.querySelector("#playerHeaderEl .headerBarRight");
         if (right){
             if (right.firstElementChild !== this.headerItem){
-                const scope = [...(right.querySelector(".nav-item")?.classList ?? [])].find((name) => name.startsWith("svelte-")) ?? "";
-                this.headerItem.style.cssText = "";
-                this.headerItem.className = `nav-item ${scope}`;
-                this.headerItem.innerHTML = `<span class="material-icons nav-mat-icon ${scope}">switch_account</span> <span class="nav-label ${scope}">Accounts</span>`;
-                this.headerSeparator.className = "verticalSeparator";
-                this.headerSeparator.style.cssText = "height: 35px;";
+                dressHeaderItem(right, this.headerItem, this.headerSeparator, "switch_account", "Accounts");
                 right.prepend(this.headerItem, this.headerSeparator);
             }
             this.button.remove();

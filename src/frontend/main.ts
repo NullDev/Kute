@@ -165,17 +165,6 @@ Object.defineProperty(window, "gameLoaded", {
             "beforebegin",
             `<div onclick='${globalRef}.openKuteSettings()' class="menuItem ${svelteCode}"><span class="material-icons menuItemIcon ${svelteCode}">settings</span><div class="menuItemTitle ${svelteCode}">Kute Settings${versionTag}</div></div>`,
         );
-        if (kute.hostFeatures?.includes("sites")){
-            getElement("#clientExit").insertAdjacentHTML(
-                "beforebegin",
-                `<div onclick='${globalRef}.otherGames.open()' class="menuItem ${svelteCode}"><span class="material-icons menuItemIcon ${svelteCode}">sports_esports</span><div class="menuItemTitle ${svelteCode}">Other Games</div></div>`,
-            );
-        }
-        kute.otherGames = {
-            open: (): void => {
-                import("./modules/otherGames").then((module) => module.open()).catch(() => {});
-            },
-        };
         import("./notifications");
         import("./settings");
         import("./modules/changelog");
@@ -214,6 +203,7 @@ Object.defineProperty(window, "gameLoaded", {
         if (data.rankedAlert) import("./modules/rankedAlert");
         if (data.hpEnemyCounter) import("./modules/hpEnemyCounter");
         if (data.accountManager) import("./modules/accountManager");
+        if (kute.hostFeatures?.includes("sites")) import("./modules/otherGames");
         if (data.showPing) import("./modules/showPing");
         if (data.realPing) import("./modules/realPing");
         if (data.exitButton) getElement("#clientExit").style.display = "flex";
