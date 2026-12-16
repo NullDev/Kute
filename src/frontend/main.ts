@@ -175,14 +175,14 @@ Object.defineProperty(window, "gameLoaded", {
         const { data } = kute.settings;
         if (data.clanColors !== false && data.disableOnlineFeatures !== true) import("./modules/clanColors");
         import("./modules/badges");
-        import("./modules/externalQueue");
+        import("./modules/ranked/externalQueue");
         const performanceMode = data.performanceMode === true;
         if (!performanceMode) import("./modules/bpClaimAll");
         import("./modules/args");
         import("./modules/fixes");
         import("./modules/inventoryScroll");
         if (!performanceMode) import("./modules/versionTag");
-        if (!performanceMode) import("./modules/rankProgress");
+        if (!performanceMode) import("./modules/ranked/rankProgress");
         import("./modules/importSettings");
         import("./modules/matchmaker/index");
         import("./modules/hotkeys");
@@ -200,7 +200,7 @@ Object.defineProperty(window, "gameLoaded", {
         if (data.chatLogs) import("./modules/chat/chatLogs");
         import("./modules/modDownload");
         import("./modules/serverPings");
-        if (data.rankedAlert) import("./modules/rankedAlert");
+        if (data.rankedAlert) import("./modules/ranked/rankedAlert");
         if (data.hpEnemyCounter) import("./modules/hpEnemyCounter");
         if (data.accountManager) import("./modules/accountManager");
         if (kute.hostFeatures?.includes("sites")) import("./modules/otherGames");

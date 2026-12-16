@@ -1,5 +1,5 @@
-import { getElement } from "../utils";
-import { mapImageUrl, mapLabel, officialMaps } from "./maps";
+import { getElement } from "../../utils";
+import { mapImageUrl, mapLabel, officialMaps } from "../maps";
 import { chosenSound, kuteSound, volume } from "./queueSound";
 
 const externalQueue: HTMLButtonElement = document.createElement("button");
@@ -56,8 +56,8 @@ function openExtQueue(): void{
     token = token.replace("/", "");
     const allRegions = localStorage.getItem("s_rankedAllRegions") === "true";
     Promise.all([
-        import("../components/queue/index.html"),
-        import("popup-script:../components/queue/queue.ts"),
+        import("../../components/queue/index.html"),
+        import("popup-script:../../components/queue/queue.ts"),
         chosenSound(),
         kuteSound(),
         officialMaps(),

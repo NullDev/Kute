@@ -19,7 +19,7 @@ const loaders: Record<string, () => Promise<unknown>> = {
     nukeCounter: () => import("./modules/nukeCounter"),
     otherGames: () => import("./modules/otherGames"),
     rampBoost: () => import("./modules/rampBoost"),
-    rankedAlert: () => import("./modules/rankedAlert"),
+    rankedAlert: () => import("./modules/ranked/rankedAlert"),
     realPing: () => import("./modules/realPing"),
     showPing: () => import("./modules/showPing"),
     spotifyOverlay: () => import("./modules/spotifyOverlay"),

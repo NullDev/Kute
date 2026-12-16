@@ -1,4 +1,4 @@
-import { kute } from "../client";
+import { kute } from "../../client";
 
 const STATUS = ".ranked-matchmaking-status";
 const FOUND = "Match found!";

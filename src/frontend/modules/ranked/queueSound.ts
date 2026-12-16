@@ -1,4 +1,4 @@
-import { kute } from "../client";
+import { kute } from "../../client";
 
 const KUTE_SOUND = "";
 const DEFAULT_VOLUME = 40;
@@ -27,7 +27,7 @@ function ask<T>(message: string, pick: (data: any) => T | undefined): Promise<T 
     });
 }
 
-export const kuteSound = (): Promise<string> => import("../components/queue/match-found.ogg").then((module) => module.default);
+export const kuteSound = (): Promise<string> => import("../../components/queue/match-found.ogg").then((module) => module.default);
 
 const readSound = (name: string): Promise<{ data?: string, error?: string } | null> => ask(`sound-get ${JSON.stringify({ name })}`, (data) => (data?.sound?.name === name ? data.sound : undefined));
 
@@ -77,7 +77,7 @@ class QueueSound {
     }
 
     async showOptions(): Promise<void>{
-        const html = await import("../components/queueSoundOptions.html");
+        const html = await import("../../components/queueSoundOptions.html");
         const overlay = document.createElement("div");
         overlay.style.cssText =
             "position:fixed;inset:0;z-index:2147483000;display:flex;justify-content:center;align-items:center;background:rgba(0,0,0,0.75)";

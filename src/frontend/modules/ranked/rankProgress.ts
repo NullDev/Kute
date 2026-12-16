@@ -1,4 +1,4 @@
-import { getElement } from "../utils";
+import { getElement } from "../../utils";
 
 interface Rank {
     rank: string;
@@ -109,7 +109,7 @@ class RankProgress {
                 }
             }, 5000);
         };
-        import("../components/rankProgress.css").then((css) => {
+        import("../../components/rankProgress.css").then((css) => {
             const rankProgressCSS = document.createElement("style");
             rankProgressCSS.textContent = css.default;
             document.head.append(rankProgressCSS);
