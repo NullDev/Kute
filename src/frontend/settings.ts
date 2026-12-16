@@ -3,6 +3,7 @@ import { kute, globalRef } from "./client";
 import { getElement, getInput, checkCompMode } from "./utils";
 import { hiddenByPerformance, overridePerformance } from "./performance";
 import { setRampBoost } from "./modules/rampBoost";
+import { loadSettingModule } from "./settingModules";
 
 interface SettingOption {
     id: string;
@@ -54,11 +55,7 @@ function switchModule(id: string, on: boolean): void{
         toggle(on);
         return;
     }
-    if (!on) return;
-    try {
-        import(`./modules/${id}.ts`).catch(() => {});
-    }
-    catch {}
+    if (on) loadSettingModule(id);
 }
 
 function applyInterface(id: string, value: string | number | boolean): void{
@@ -202,15 +199,8 @@ kute.settings.changeSetting = (id: string, rawValue: string | number | boolean, 
     }
 
     const toggleFunctionName = toggleName(id);
-    if (typeof kute.settings[toggleFunctionName] !== "function"){
-        try {
-            import(`./modules/${id}.ts`).catch(() => {});
-        }
-        catch {}
-    }
-    else {
-        kute.settings[toggleFunctionName](value);
-    }
+    if (typeof kute.settings[toggleFunctionName] === "function") kute.settings[toggleFunctionName](value);
+    else loadSettingModule(id);
 
     kute.settings.data[id] = value;
     window.chrome.webview.postMessage(`set-config, ${id}, ${value}`);

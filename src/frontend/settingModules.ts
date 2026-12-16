@@ -1,0 +1,30 @@
+const loaders: Record<string, () => Promise<unknown>> = {
+    accountEndMessage: () => import("./modules/accountEndMessage"),
+    accountManager: () => import("./modules/accountManager"),
+    betterChat: () => import("./modules/betterChat"),
+    chatLogs: () => import("./modules/chatLogs"),
+    clanColors: () => import("./modules/clanColors"),
+    customCss: () => import("./modules/customCss"),
+    customSky: () => import("./modules/customSky"),
+    fontMetrics: () => import("./modules/fontMetrics"),
+    gameFpsLimit: () => import("./modules/gameFpsLimit"),
+    hotkeys: () => import("./modules/hotkeys"),
+    hpEnemyCounter: () => import("./modules/hpEnemyCounter"),
+    hsSound: () => import("./modules/hsSound"),
+    keystrokes: () => import("./modules/keystrokes"),
+    kuteCss: () => import("./modules/kuteCss"),
+    matchmaker: () => import("./modules/matchmaker"),
+    menuTimer: () => import("./modules/menuTimer"),
+    motionBlur: () => import("./modules/motionBlur"),
+    nukeCounter: () => import("./modules/nukeCounter"),
+    otherGames: () => import("./modules/otherGames"),
+    rampBoost: () => import("./modules/rampBoost"),
+    rankedAlert: () => import("./modules/rankedAlert"),
+    realPing: () => import("./modules/realPing"),
+    showPing: () => import("./modules/showPing"),
+    spotifyOverlay: () => import("./modules/spotifyOverlay"),
+};
+
+export function loadSettingModule(id: string): void{
+    loaders[id]?.().catch(() => {});
+}
