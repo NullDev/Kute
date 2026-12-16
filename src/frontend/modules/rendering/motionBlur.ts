@@ -1,4 +1,4 @@
-import { kute } from "../client";
+import { kute } from "../../client";
 import { setFrameEnd } from "./gameFpsLimit";
 
 const OVERLAY_ID = "kuteMotionBlur";

@@ -36,7 +36,7 @@ document.addEventListener(
 
         prepareShootBind();
         followSpectating();
-        import("./modules/gameFpsLimit");
+        import("./modules/rendering/gameFpsLimit");
         import("./modules/logoBadge");
 
         const baseCSS = document.createElement("style");
@@ -207,11 +207,11 @@ Object.defineProperty(window, "gameLoaded", {
         if (data.showPing) import("./modules/ping/showPing");
         if (data.realPing) import("./modules/ping/realPing");
         if (data.exitButton) getElement("#clientExit").style.display = "flex";
-        import("./modules/renderFps");
+        import("./modules/rendering/renderFps");
         if (data.spotifyOverlay && kute.hostFeatures?.includes("spotify")) import("./modules/spotifyOverlay");
-        if (data.motionBlur) import("./modules/motionBlur");
+        if (data.motionBlur) import("./modules/rendering/motionBlur");
         if (data.keystrokes) import("./modules/keystrokes");
-        if (kute.hostFeatures?.includes("custom-sky")) import("./modules/customSky");
+        if (kute.hostFeatures?.includes("custom-sky")) import("./modules/rendering/customSky");
         if (kute.hostFeatures?.includes("appimage-update")) import("./modules/linuxUpdate").catch(() => {});
         if (kute.platform === "linux" && data.fontMetrics) import("./modules/fontMetrics").catch(() => {});
 

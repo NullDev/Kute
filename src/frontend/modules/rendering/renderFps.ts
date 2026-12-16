@@ -1,5 +1,5 @@
-import { kute } from "../client";
-import { waitForElement } from "../utils";
+import { kute } from "../../client";
+import { waitForElement } from "../../utils";
 import { takeFrameWorkMs } from "./gameFpsLimit";
 
 const STALE_MS = 2000;

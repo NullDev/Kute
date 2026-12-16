@@ -1,4 +1,4 @@
-import { kute } from "../client";
+import { kute } from "../../client";
 
 interface CustomSkyConfig {
     mode: "gradient" | "image";
@@ -62,7 +62,7 @@ class CustomSky {
     }
 
     async showOptions(): Promise<void>{
-        const html = await import("../components/customSkyOptions.html");
+        const html = await import("../../components/customSkyOptions.html");
         const { config } = this;
 
         const overlay = document.createElement("div");
