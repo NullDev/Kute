@@ -387,11 +387,7 @@ pub fn start_url() -> String {
         return PICKER_URL.to_string();
     }
     let start = utils::config("startSite", String::new());
-    if valid_url(&start) && utils::config("otherGames", true) {
-        start
-    } else {
-        krunker
-    }
+    if valid_url(&start) { start } else { krunker }
 }
 
 pub fn restart_arg() -> Option<String> {
