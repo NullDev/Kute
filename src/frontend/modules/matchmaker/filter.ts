@@ -6,15 +6,15 @@ export const GAMEMODES = [
     "Mag Dump", "Chaos Snipers", "Bighead FFA", "Zombies", "Impulsed",
 ];
 
-const PARKOUR = 4;
+export const RAID_MODE = "Raid";
 
 export const MODE_FILTER = [
-    "Free for All", "Team Deathmatch", "Hardpoint", "Capture the Flag", "Parkour", "Gun Game", "Classic FFA", "Deposit",
-    "Kill Confirmed", "Sharp Shooter", "Domination", "Kranked FFA", "Team Defender", "Deposit FFA", "Chaos Snipers",
-    "Bighead FFA",
+    "Free for All", "Team Deathmatch", "Hardpoint", "Capture the Flag", "Parkour", RAID_MODE, "Gun Game", "Classic FFA",
+    "Deposit", "Kill Confirmed", "Sharp Shooter", "Domination", "Kranked FFA", "Team Defender", "Deposit FFA",
+    "Chaos Snipers", "Bighead FFA",
 ];
 
-const DEFAULT_MODES = new Set(MODE_FILTER.filter((mode) => mode !== "Parkour"));
+const DEFAULT_MODES = new Set(MODE_FILTER.filter((mode) => mode !== "Parkour" && mode !== RAID_MODE));
 
 export const MAP_FILTER = [
     "Burg", "Littletown", "Sandstorm", "Subzero", "Undergrowth", "Freight", "Lostworld", "Citadel", "Oasis", "Kanji",
@@ -23,15 +23,25 @@ export const MAP_FILTER = [
     "Frontier", "Piazza", "Barnyard",
 ];
 
+export const RAID_MAPS = ["Tortuga", "Laboratory", "Soul Sanctum", "Khepri", "Bastion", "Forever Cold"];
+
 export const normalizeMap = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-const DEFAULT_MAPS = new Set(MAP_FILTER.map(normalizeMap));
+export type MapKind = "normal" | "raid" | "other";
+
+export function mapKind(modes: number[]): MapKind{
+    const names = modes.map((mode) => GAMEMODES[mode]);
+    if (names.some((name) => name !== RAID_MODE && MODE_FILTER.includes(name))) return "normal";
+    return names.includes(RAID_MODE) ? "raid" : "other";
+}
+
 const URL_UNSAFE = /[\s&#?/%\\]/;
 
 export interface MatchmakerFilter {
     regions: string[];
     modes: string[];
     maps: string[];
+    raidMaps: string[];
     preferredMaps: string[];
     preferredModes: string[];
     minPlayers: number;
@@ -51,6 +61,7 @@ export const DEFAULT_FILTER: MatchmakerFilter = {
     regions: [],
     modes: [],
     maps: [],
+    raidMaps: [],
     preferredMaps: [],
     preferredModes: [],
     minPlayers: 1,
@@ -84,6 +95,7 @@ export interface Lobby {
     players: number;
     limit: number;
     map: string;
+    mapId: number | null;
     mode: string;
     timeLeft: number;
     passes: boolean;
@@ -91,17 +103,32 @@ export interface Lobby {
 
 function allowedModes(filter: MatchmakerFilter): Set<string> | null{
     if (filter.modes.length > 0) return new Set(filter.modes);
-    return filter.maps.length > 0 ? null : DEFAULT_MODES;
+    return filter.maps.length > 0 ? null : new Set([...DEFAULT_MODES, ...filter.preferredModes]);
+}
+
+function timeFits(lobby: Lobby, officialCustom: boolean, minTime: number): boolean{
+    if (lobby.mode === RAID_MODE) return lobby.players === 0 || lobby.timeLeft <= 0;
+    return lobby.timeLeft > 0 ? lobby.timeLeft >= minTime : officialCustom;
+}
+
+export function raidRank(lobby: Lobby): number{
+    if (lobby.mode !== RAID_MODE || lobby.players > 0) return 0;
+    return lobby.timeLeft > 0 ? 2 : 1;
 }
 
 export function readLobbies(games: any[], filter: MatchmakerFilter, skip: ReadonlySet<string> = new Set()): Lobby[]{
-    const maps = filter.maps.length > 0 ? new Set(filter.maps.map(normalizeMap)) : DEFAULT_MAPS;
+    const normalMaps = new Set(filter.maps.map(normalizeMap));
+    const raidMaps = new Set(filter.raidMaps.map(normalizeMap));
     const modes = allowedModes(filter);
+    const wantsRaid = filter.modes.includes(RAID_MODE) || filter.preferredModes.includes(RAID_MODE);
     return games.map((game) => {
         const id = String(game[0]);
         const details = game[4] ?? {};
         const official = details.c === 0 || details.oc === 1;
         const map = String(details.i ?? "");
+        const mode = GAMEMODES[details.g] ?? `Mode ${details.g}`;
+        const raid = mode === RAID_MODE;
+        const maps = raid ? raidMaps : normalMaps;
         const lobby: Lobby = {
             id,
             region: id.split(":")[0],
@@ -109,7 +136,8 @@ export function readLobbies(games: any[], filter: MatchmakerFilter, skip: Readon
             players: Number(game[2]),
             limit: Number(game[3]),
             map,
-            mode: GAMEMODES[details.g] ?? `Mode ${details.g}`,
+            mapId: !details.cm && Number.isInteger(details.m) ? details.m : null,
+            mode,
             timeLeft: Number(game[5]),
             passes: false,
         };
@@ -117,12 +145,12 @@ export function readLobbies(games: any[], filter: MatchmakerFilter, skip: Readon
             official &&
             !URL_UNSAFE.test(id) &&
             (filter.regions.length === 0 || filter.regions.includes(lobby.region)) &&
-            (modes === null || modes.has(lobby.mode)) &&
-            maps.has(normalizeMap(map)) &&
-            lobby.players >= filter.minPlayers &&
+            (raid ? wantsRaid : modes === null || modes.has(mode)) &&
+            (maps.size === 0 ? !details.cm : maps.has(normalizeMap(map))) &&
+            (raid || lobby.players >= filter.minPlayers) &&
             lobby.players <= filter.maxPlayers &&
             lobby.players < lobby.limit &&
-            (lobby.timeLeft > 0 ? lobby.timeLeft >= filter.minTime : details.g === PARKOUR) &&
+            timeFits(lobby, details.oc === 1, filter.minTime) &&
             !skip.has(id);
         return lobby;
     });

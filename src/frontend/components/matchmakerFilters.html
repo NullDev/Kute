@@ -191,7 +191,7 @@
 	<div id="mmHint">F6 joins the best lobby for these. Nothing picked in a group means all of it</div>
 	<h3>Regions</h3>
 	<div class="mmGrid" id="mmRegions"></div>
-	<h3>Modes <span class="mmSub">none = all but Parkour (any mode when maps are picked) · ★ to prefer</span></h3>
+	<h3>Modes <span class="mmSub">none = all but Parkour and Raid (any mode but Raid when maps are picked) · ★ to prefer</span></h3>
 	<div class="mmGrid" id="mmModes"></div>
 	<div class="mmPreferredBox" id="mmModeRanks">
 		<div class="mmPreferredTitle">Preferred first, then any other mode. Modes rank above maps</div>
@@ -205,8 +205,12 @@
 		<div class="mmGrid"></div>
 		<div class="mmPreferredHint">Drag to reorder, click to move to the top</div>
 	</div>
+	<div id="mmRaids" hidden>
+		<h3>Raid Maps <span class="mmSub">none = all of them</span></h3>
+		<div class="mmGrid" id="mmRaidMaps"></div>
+	</div>
 	<h3>Lobby</h3>
-	<label class="mmRow">Min players <input type="number" id="mmMinPlayers" min="0" max="7"></label>
+	<label class="mmRow">Min players (not for raids) <input type="number" id="mmMinPlayers" min="0" max="7"></label>
 	<label class="mmRow">Max players <input type="number" id="mmMaxPlayers" min="0" max="7"></label>
 	<label class="mmRow">Min time left (seconds) <input type="number" id="mmMinTime" min="0" max="480" step="10"></label>
 	<label class="mmRow">Skip the lobbies you were in last (1 = only the current one, 0 = off) <input type="number" id="mmSkipRecent" min="0" max="10"></label>
