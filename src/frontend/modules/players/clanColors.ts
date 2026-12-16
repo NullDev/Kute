@@ -1,6 +1,6 @@
-import { kute } from "../client";
+import { kute } from "../../client";
 import playerLists, { clanTag, type Row } from "./playerLists";
-import api from "./api";
+import api from "../api";
 
 const PAINT_PROPERTIES = new Set([
     "background",

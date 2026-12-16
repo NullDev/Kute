@@ -1,8 +1,8 @@
-import { kute } from "../client";
+import { kute } from "../../client";
 import playerLists, { clanTag, type Row } from "./playerLists";
 import presence, { playerHash } from "./presence";
-import badge from "../components/badge.webp";
-import devBadge from "../components/devBadge.webp";
+import badge from "../../components/badge.webp";
+import devBadge from "../../components/devBadge.webp";
 
 type Candidate = { row: Row, hash: string, tag: string | undefined };
 

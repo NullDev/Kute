@@ -173,8 +173,8 @@ Object.defineProperty(window, "gameLoaded", {
         import("./modules/withdrawn");
         import("./modules/autoDetect/index");
         const { data } = kute.settings;
-        if (data.clanColors !== false && data.disableOnlineFeatures !== true) import("./modules/clanColors");
-        import("./modules/badges");
+        if (data.clanColors !== false && data.disableOnlineFeatures !== true) import("./modules/players/clanColors");
+        import("./modules/players/badges");
         import("./modules/ranked/externalQueue");
         const performanceMode = data.performanceMode === true;
         if (!performanceMode) import("./modules/bpClaimAll");

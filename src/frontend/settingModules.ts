@@ -3,7 +3,7 @@ const loaders: Record<string, () => Promise<unknown>> = {
     accountManager: () => import("./modules/account/accountManager"),
     betterChat: () => import("./modules/chat/betterChat"),
     chatLogs: () => import("./modules/chat/chatLogs"),
-    clanColors: () => import("./modules/clanColors"),
+    clanColors: () => import("./modules/players/clanColors"),
     customCss: () => import("./modules/customCss"),
     customSky: () => import("./modules/customSky"),
     fontMetrics: () => import("./modules/fontMetrics"),
