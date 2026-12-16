@@ -6,7 +6,7 @@ import { followSpectating, prepareShootBind, syncLeftClick } from "./modules/lef
 import { postUrls as postIconUrls } from "./modules/kuteIcons/slots";
 import "./modules/managers/registry";
 import "./modules/customCss";
-import "./modules/sessionRecovery";
+import "./modules/account/sessionRecovery";
 
 const isBenchPage = location.pathname === "/kute-bench";
 if (isBenchPage) import("./modules/autoDetect/bench");
@@ -190,7 +190,7 @@ Object.defineProperty(window, "gameLoaded", {
         import("./modules/diagnostics");
         if (kute.recovery) import("./modules/recovery");
         import("./modules/nukeCounter");
-        import("./modules/accountEndMessage");
+        import("./modules/account/accountEndMessage");
         import("./modules/kuteIcons/index");
         import("./modules/menuTimer");
         import("./modules/hudEditor/index");
@@ -202,7 +202,7 @@ Object.defineProperty(window, "gameLoaded", {
         import("./modules/serverPings");
         if (data.rankedAlert) import("./modules/ranked/rankedAlert");
         if (data.hpEnemyCounter) import("./modules/hpEnemyCounter");
-        if (data.accountManager) import("./modules/accountManager");
+        if (data.accountManager) import("./modules/account/accountManager");
         if (kute.hostFeatures?.includes("sites")) import("./modules/otherGames");
         if (data.showPing) import("./modules/showPing");
         if (data.realPing) import("./modules/realPing");

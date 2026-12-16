@@ -1,4 +1,4 @@
-import { kute } from "../client";
+import { kute } from "../../client";
 
 const SETTING_KEY = "kro_setngss_endMessage";
 const FIELD_ID = "slid_endMessage";

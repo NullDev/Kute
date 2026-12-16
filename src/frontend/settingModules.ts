@@ -1,6 +1,6 @@
 const loaders: Record<string, () => Promise<unknown>> = {
-    accountEndMessage: () => import("./modules/accountEndMessage"),
-    accountManager: () => import("./modules/accountManager"),
+    accountEndMessage: () => import("./modules/account/accountEndMessage"),
+    accountManager: () => import("./modules/account/accountManager"),
     betterChat: () => import("./modules/chat/betterChat"),
     chatLogs: () => import("./modules/chat/chatLogs"),
     clanColors: () => import("./modules/clanColors"),

@@ -1,9 +1,9 @@
-import { kute } from "../client";
-import { dressHeaderItem } from "../headerItem";
-import { getElement, getInput, checkCompMode, request } from "../utils";
-import { confirmPopup } from "./confirmPopup";
+import { kute } from "../../client";
+import { dressHeaderItem } from "../../headerItem";
+import { getElement, getInput, checkCompMode, request } from "../../utils";
+import { confirmPopup } from "../confirmPopup";
 import { holdRestart, restart } from "./sessionRecovery";
-import { bindings } from "./hotkeys";
+import { bindings } from "../hotkeys";
 
 interface Account {
     username: string;
@@ -241,7 +241,7 @@ class AccountManager {
     };
 
     async buildMenu(): Promise<void>{
-        const html = await import("../components/accountManager.html");
+        const html = await import("../../components/accountManager.html");
         if (this.overlay) return;
 
         const overlay = document.createElement("div");
