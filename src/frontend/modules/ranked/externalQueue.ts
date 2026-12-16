@@ -1,3 +1,4 @@
+import { kute } from "../../client";
 import { getElement } from "../../utils";
 import { mapImageUrl, mapLabel, officialMaps } from "../shared/maps";
 import { chosenSound, kuteSound, volume } from "./queueSound";
@@ -23,6 +24,8 @@ window.openRankedMenu = (): void => {
     footer.insertBefore(externalQueue, lastChild);
 };
 
+const alertEnabled = (): boolean => kute.settings.data.rankedAlert !== false;
+
 function openExtQueue(): void{
     const screenWidth = window.screen.width;
     const screenHeight = window.screen.height;
@@ -30,7 +33,7 @@ function openExtQueue(): void{
     const windowHeight = 350;
     const left = (screenWidth - windowWidth) / 2;
     const top = (screenHeight - windowHeight) / 2;
-    const queueWindow: (Window & { info?: { allRegions: boolean, token: string, region: string, sound: string, fallbackSound: string, volume: () => number, maps: Record<string, { url: string, number: number }> } }) | null = window.open(
+    const queueWindow: (Window & { info?: { allRegions: boolean, token: string, region: string, sound: string, fallbackSound: string, volume: () => number, alert: () => boolean, maps: Record<string, { url: string, number: number }> } }) | null = window.open(
         "about:blank",
         "_blank",
         `width=${windowWidth},height=${windowHeight},left=${left},top=${top}`,
@@ -63,7 +66,7 @@ function openExtQueue(): void{
         officialMaps(),
     ]).then(([html, code, sound, fallbackSound, mapEntries]) => {
         const maps = Object.fromEntries(mapEntries.map(([id, name]) => [mapLabel(name), { url: mapImageUrl(id), number: id }]));
-        queueWindow.info = { allRegions, token, region, sound, fallbackSound, volume, maps };
+        queueWindow.info = { allRegions, token, region, sound, fallbackSound, volume, alert: alertEnabled, maps };
 
         const doc = new DOMParser().parseFromString(html.default, "text/html");
         queueWindow.document.head.append(...Array.from(doc.head.children, (child) => queueWindow.document.importNode(child, true)));
