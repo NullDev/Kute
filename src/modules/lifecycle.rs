@@ -300,6 +300,7 @@ pub fn restart() {
     if let Ok(exe) = exe {
         process::Command::new(exe)
             .args(args)
+            .args(crate::modules::sites::restart_arg())
             .arg(wait_pid_arg())
             .env_remove(crate::modules::recovery::ENV)
             .spawn()
@@ -329,7 +330,7 @@ pub fn wait_pid_arg() -> String {
 }
 
 pub fn is_internal_arg(arg: &str) -> bool {
-    arg.starts_with(WAIT_PID_ARG)
+    arg.starts_with(WAIT_PID_ARG) || arg.starts_with(crate::modules::sites::OPEN_ARG)
 }
 
 #[cfg(target_os = "linux")]

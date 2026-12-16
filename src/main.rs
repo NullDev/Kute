@@ -72,6 +72,7 @@ pub mod modules {
     pub mod priority;
     #[cfg(target_os = "linux")]
     pub use crate::linux::priority;
+    pub mod protox;
     #[cfg(windows)]
     pub mod render_hook;
     #[cfg(target_os = "linux")]
@@ -81,6 +82,7 @@ pub mod modules {
     #[cfg(target_os = "linux")]
     pub use crate::linux::replay;
     pub mod resource;
+    pub mod sites;
     pub mod skybox;
     pub mod sounds;
     #[cfg(windows)]

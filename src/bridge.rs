@@ -66,7 +66,9 @@ pub fn host_features() -> serde_json::Value {
         "js-flags",
         "keyed-load-cache",
         "menu-fps-cap",
-        "cef-patches-2"
+        "cef-patches-2",
+        "sites",
+        "protox"
     ])
 }
 
@@ -103,8 +105,19 @@ pub fn host_features() -> serde_json::Value {
         "recovery",
         "left-click-f20",
         "bundle-updates-toggle",
-        "js-flags"
+        "js-flags",
+        "sites",
+        "protox"
     ])
+}
+
+pub fn running() -> serde_json::Value {
+    let mut running: serde_json::Map<String, serde_json::Value> = crate::app::PATCHES
+        .iter()
+        .map(|patch| (patch.setting.to_string(), crate::app::feature_enabled(patch.feature).into()))
+        .collect();
+    running.insert("hardFlip".to_string(), (*crate::app::HOOK_AT_START.get().unwrap_or(&true)).into());
+    running.into()
 }
 
 pub fn send_info(frame: &Frame) {
@@ -126,12 +139,7 @@ pub fn send_info(frame: &Frame) {
     info_map.insert("platform".to_string(), serde_json::Value::String(std::env::consts::OS.to_string()));
     info_map.insert("hostFeatures".to_string(), host_features());
 
-    let mut running: serde_json::Map<String, serde_json::Value> = crate::app::PATCHES
-        .iter()
-        .map(|patch| (patch.setting.to_string(), crate::app::feature_enabled(patch.feature).into()))
-        .collect();
-    running.insert("hardFlip".to_string(), (*crate::app::HOOK_AT_START.get().unwrap_or(&true)).into());
-    info_map.insert("running".to_string(), running.into());
+    info_map.insert("running".to_string(), running());
 
     let limiter = if crate::app::feature_enabled("KuteFrameLimiter") { "viz" } else { "hook" };
     info_map.insert("frameLimiter".to_string(), serde_json::Value::String(limiter.to_string()));

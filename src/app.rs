@@ -562,6 +562,8 @@ wrap_browser_process_handler! {
                 return;
             }
 
+            modules::sites::seed_presets();
+            modules::sites::remember_start();
             if config("discordRPC", true) {
                 modules::discord::start();
             }

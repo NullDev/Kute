@@ -20,6 +20,27 @@ declare module "popup-script:*" {
     export default content;
 }
 
+/** the settings that also apply to other games, see siteSettingsPlugin in esbuild.config.mjs */
+declare module "site-settings" {
+    const content: {
+        id: string;
+        name: string;
+        type: string;
+        category: string;
+        defaultValue?: string | number | boolean;
+        description?: string;
+        needsRestart?: boolean;
+        hostFeature?: string;
+        site?: string;
+        platforms?: string[];
+        min?: number;
+        max?: number;
+        step?: number;
+        options?: string[];
+    }[];
+    export default content;
+}
+
 /** data url */
 declare module "*.webp" {
     const content: string;
@@ -110,6 +131,7 @@ interface Kute {
     userscriptManager: { open(): void; masterChanged?: (on: boolean) => void };
     swapperManager: { open(): void };
     customCss: { open(): void };
+    otherGames: { open(): void };
 }
 
 interface KrunkerGameActivity {
@@ -131,8 +153,6 @@ declare var chrome: { webview: WebViewBridge };
 declare var closeClient: () => void;
 declare var OffCliV: boolean;
 declare var gameLoaded: boolean;
-
-// krunker globals
 
 declare var windows: any[];
 declare var SOUND: KrunkerSound;

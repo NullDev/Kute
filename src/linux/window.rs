@@ -1,4 +1,3 @@
-// cef views: on ozone cef owns the top level window, a foreign parent is unsupported (cef issue 2804)
 use crate::{app, bridge, debug_print, handlers, modules, modules::hotkeys::Action, utils, utils::config};
 use cef::*;
 use std::{
@@ -9,19 +8,16 @@ use std::{
 };
 
 static WINDOW_COUNT: AtomicUsize = AtomicUsize::new(0);
-// the input replay's thread asks, cef windows are ui thread only
 static MAIN_ACTIVE: AtomicBool = AtomicBool::new(false);
 static BROWSER_COUNT: AtomicUsize = AtomicUsize::new(0);
 const RENDER_STATS_MS: i64 = 100;
 const ICON_PNG: &[u8] = include_bytes!("../../resources/kute-256.png");
 
-// cef objects are UI thread only
 thread_local! {
     static BROWSERS: RefCell<HashMap<i32, Browser>> = RefCell::new(HashMap::new());
     static BROWSER_WINDOWS: RefCell<HashMap<i32, Window>> = RefCell::new(HashMap::new());
     static MAIN_BROWSER: RefCell<Option<Browser>> = const { RefCell::new(None) };
     static OUR_WINDOWS: RefCell<Vec<Window>> = const { RefCell::new(Vec::new()) };
-    // on_before_popup knows the size, on_popup_browser_view_created makes the window
     static PENDING_POPUP: Cell<Option<WindowState>> = const { Cell::new(None) };
     static STATS_RUNNING: Cell<bool> = const { Cell::new(false) };
 }
@@ -37,7 +33,6 @@ pub struct Position {
 #[derive(Copy, Clone, serde::Serialize, serde::Deserialize, Default, Debug)]
 pub struct WindowState {
     pub fullscreen: bool,
-    // position is the restore size, this maximizes on top of it
     #[serde(default)]
     pub maximized: bool,
     pub position: Position,
@@ -47,7 +42,6 @@ fn has_position(state: &WindowState) -> bool {
     state.position.right > state.position.left && state.position.bottom > state.position.top
 }
 
-// 80 % of the primary display's work area, centered
 fn windowed_position() -> Position {
     let area = display_get_primary().map(|display| display.work_area()).unwrap_or(Rect {
         x: 0,
@@ -87,8 +81,6 @@ fn creation_state(start_mode: &str, init_state: Option<WindowState>) -> WindowSt
     }
 }
 
-// cef-rs writes an owned CefString in an out-parameter struct back as an empty string (cef 151.5.0, string.rs),
-// only a borrowed one survives. leaked once per window, cef copies it and has no destructor to call
 fn borrowed_cef_string(text: &str) -> CefString {
     let utf16: &'static [u16] = Box::leak(text.encode_utf16().collect::<Vec<u16>>().into_boxed_slice());
     CefString::from(sys::_cef_string_utf16_t {
@@ -102,8 +94,6 @@ fn bench_locked() -> bool {
     modules::bench::config().is_some_and(|bench| bench.locked)
 }
 
-// the auto-detect bench covers the client: no focus, no taskbar entry, clicks go through. x11 only, cef views has no
-// inactive show, and on native wayland a client cannot ask for any of this
 fn lock_bench_window(handle: u64) -> Option<()> {
     use x11rb::{
         connection::Connection,
@@ -114,15 +104,12 @@ fn lock_bench_window(handle: u64) -> Option<()> {
     let (connection, screen) = x11rb::connect(None).ok()?;
     let root = connection.setup().roots.get(screen)?.root;
     let atom = |name: &str| Some(connection.intern_atom(false, name.as_bytes()).ok()?.reply().ok()?.atom);
-    // WM_HINTS: InputHint set, input false. the window manager then never gives it the keyboard
     connection
         .change_property32(PropMode::REPLACE, window, AtomEnum::WM_HINTS, AtomEnum::WM_HINTS, &[1, 0, 0, 0, 0, 0, 0, 0, 0])
         .ok()?;
     let state = atom("_NET_WM_STATE")?;
     let skip = [atom("_NET_WM_STATE_SKIP_TASKBAR")?, atom("_NET_WM_STATE_SKIP_PAGER")?];
-    // before the map a property, after it only a request to the window manager counts
     connection.change_property32(PropMode::APPEND, window, state, AtomEnum::ATOM, &skip).ok()?;
-    // 1: _NET_WM_STATE_ADD
     let request = ClientMessageEvent::new(32, window, state, [1, skip[0], skip[1], 1, 0]);
     connection
         .send_event(false, root, EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY, request)
@@ -131,7 +118,6 @@ fn lock_bench_window(handle: u64) -> Option<()> {
     pass_input_through(handle)
 }
 
-// an empty input shape. chromium sets the window's input region again after a bounds change, so this follows each one
 fn pass_input_through(handle: u64) -> Option<()> {
     use x11rb::{connection::Connection, protocol::shape::SK, protocol::xfixes::ConnectionExt as _};
     let window = u32::try_from(handle).ok().filter(|&window| window != 0)?;
@@ -182,7 +168,6 @@ wrap_window_delegate! {
                 window.set_fullscreen(1);
             }
             if locked {
-                // chromium writes its own _NET_WM_STATE when it maps the window
                 lock_bench_window(window.window_handle());
             } else {
                 self.browser_view.request_focus();
@@ -208,7 +193,6 @@ wrap_window_delegate! {
             bench_locked() as ::std::os::raw::c_int
         }
 
-        // asks cef first, the window closes once the browser is gone
         fn can_close(&self, _window: Option<&mut Window>) -> ::std::os::raw::c_int {
             match self.browser_view.browser().and_then(|browser| browser.host()) {
                 Some(host) => host.try_close_browser(),
@@ -216,7 +200,6 @@ wrap_window_delegate! {
             }
         }
 
-        // cef-rs defaults every callback to 0, cef's own default for these is true
         fn can_resize(&self, _window: Option<&mut Window>) -> ::std::os::raw::c_int {
             1
         }
@@ -244,7 +227,6 @@ wrap_window_delegate! {
             if state.maximized && !state.fullscreen { ShowState::MAXIMIZED } else { ShowState::NORMAL }
         }
 
-        // only the restore size is remembered, like GetWindowPlacement's rcNormalPosition
         fn on_window_bounds_changed(&self, window: Option<&mut Window>, new_bounds: Option<&Rect>) {
             let (Some(window), Some(bounds)) = (window, new_bounds) else { return };
             let mut state = self.state.get();
@@ -280,7 +262,6 @@ wrap_window_delegate! {
             }
         }
 
-        // x11 WM_CLASS and the wayland app id, what a .desktop file's StartupWMClass matches
         fn linux_window_properties(&self, _window: Option<&mut Window>, properties: Option<&mut LinuxWindowProperties>) -> ::std::os::raw::c_int {
             let Some(properties) = properties else { return 0 };
             let class = if modules::bench::active() { "kute-bench" } else { "kute" };
@@ -336,17 +317,14 @@ fn window_of(browser: &Browser) -> Option<Window> {
     })
 }
 
-// the game's window has the keyboard focus, what GetForegroundWindow tells the windows replay
 pub fn main_window_active() -> bool {
     MAIN_ACTIVE.load(Ordering::Relaxed)
 }
 
-// x11 window id (0 on native wayland), read by specs and the input replay
 pub fn root_hwnd(browser: &Browser) -> Option<u64> {
     window_of(browser).map(|window| window.window_handle())
 }
 
-// physical px per css px of the screen the window is on
 pub fn device_scale(browser: &Browser) -> f64 {
     window_of(browser)
         .and_then(|window| window.display())
@@ -355,9 +333,6 @@ pub fn device_scale(browser: &Browser) -> f64 {
         .unwrap_or(1.0)
 }
 
-// a hidden page stops rendering. hiding the view drops the page's focus for good: request_focus, set_focus and an
-// activate (with x11 focus on our window the whole time) left document.hasFocus() false, and chromium refused auto-detect's
-// spawn click the pointer lock (WrongDocumentError). devtools' Page.bringToFront is what gives it back
 pub fn set_browser_visible(browser: &Browser, visible: bool) {
     let Some(host) = browser.host() else { return };
     let mut browser = browser.clone();
@@ -383,7 +358,6 @@ pub fn bring_to_front(browser: &Browser) {
     }
 }
 
-// client area in screen coordinates (dip), [left, top, right, bottom]
 pub fn client_rect_on_screen(browser: &Browser) -> Option<[i32; 4]> {
     let rect = window_of(browser)?.client_area_bounds_in_screen();
     Some([rect.x, rect.y, rect.x + rect.width, rect.y + rect.height])
@@ -393,7 +367,6 @@ pub fn browser_by_id(id: i32) -> Option<Browser> {
     BROWSERS.with_borrow(|b| b.get(&id).cloned())
 }
 
-// krunker.io/?mod=<name>, opened by a mod's "Use" button
 pub fn is_mod_page(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("https://krunker.io") else { return false };
     let Some(query) = rest.strip_prefix("/?").or_else(|| rest.strip_prefix('?')) else {
@@ -406,7 +379,6 @@ pub fn has_main_browser() -> bool {
     MAIN_BROWSER.with_borrow(|b| b.is_some())
 }
 
-// same as F4 does it: throttle off, pointer released, window to the front
 pub fn load_in_main(url: &str) {
     let Some(browser) = MAIN_BROWSER.with_borrow(|b| b.clone()) else { return };
     modules::devtools::set_cpu_throttling(&browser, 1.0);
@@ -453,7 +425,6 @@ wrap_task! {
     }
 }
 
-// chromium resets the input region after the delegate callbacks, measured: a direct call was undone every time
 fn pass_input_through_later(handle: u64) {
     let mut task = InputShapeTask::new(handle);
     post_delayed_task(ThreadId::UI, Some(&mut task), 200);
@@ -471,7 +442,6 @@ pub fn attach_browser(browser: &Browser) {
     BROWSER_COUNT.fetch_add(1, Ordering::SeqCst);
     BROWSERS.with_borrow_mut(|b| b.insert(browser.identifier(), browser.clone()));
 
-    // not ours, chromium acting on its own (session restore etc)
     let Some(window) = window_of(browser) else {
         debug_print!("window: browser {} has no kute window, closing it", browser.identifier());
         if let Some(host) = browser.host() {
@@ -508,7 +478,6 @@ pub fn detach_browser(browser: &Browser) {
     if MAIN_BROWSER.with_borrow(|b| b.as_ref().is_some_and(|m| m.identifier() == id)) {
         MAIN_BROWSER.set(None);
     }
-    // the page closed itself (window.close()), the window follows
     if let Some(window) = BROWSER_WINDOWS.with_borrow_mut(|m| m.remove(&id))
         && window.is_closed() == 0
     {
@@ -520,7 +489,6 @@ pub fn detach_browser(browser: &Browser) {
     }
 }
 
-// same path as the title bar's close button, can_close asks cef first
 pub fn close_window(browser: &Browser) {
     if let Some(window) = window_of(browser) {
         window.close();
@@ -534,9 +502,15 @@ pub fn close_all() {
     }
 }
 
+fn on_site(browser: &Browser) -> bool {
+    browser
+        .main_frame()
+        .is_some_and(|frame| modules::sites::mode_of(&utils::cef_to_string(&frame.url())) == modules::sites::Mode::Site)
+}
+
 pub fn handle_accelerator_key(browser: &Browser, action: Action) {
     match action {
-        // matchmaker.js handles it
+        Action::NewLobby | Action::Matchmaker if on_site(browser) => {}
         Action::Matchmaker if utils::config("matchmaker", true) => {}
         Action::NewLobby | Action::Matchmaker => {
             modules::devtools::set_cpu_throttling(browser, 1.0);
@@ -584,23 +558,23 @@ wrap_task! {
     }
 }
 
-// any thread, dropped while there is no game page
 pub fn post_to_main(json: String) {
     let mut task = PostToMainTask::new(json);
     post_task(ThreadId::UI, Some(&mut task));
 }
 
-// args from a second instance (instance.rs), what WM_COPYDATA does on windows
 pub fn receive_args(args: &str) {
     match MAIN_BROWSER.with_borrow(|b| b.clone()) {
         Some(browser) => {
+            if modules::sites::take_args(args) {
+                return;
+            }
             if !args.is_empty() {
                 let string = serde_json::to_string(args).unwrap_or_default();
                 bridge::post_json(&browser, &format!("{{\"args\":{}}}", string));
             }
             bring_to_front(&browser);
         }
-        // only social is left, bring the game back
         None => {
             handlers::set_pending_args(args.to_string());
             create_main_window();
@@ -629,7 +603,7 @@ pub fn create_main_window() {
     let url = if modules::bench::active() {
         modules::bench::url()
     } else {
-        crate::constants::KRUNKER_URL.to_string()
+        modules::sites::start_url()
     };
 
     let mut client = handlers::KuteClient::new();
@@ -649,7 +623,6 @@ pub fn create_main_window() {
     open_window(browser_view, true, state);
 }
 
-// views makes the popup's window in on_popup_browser_view_created, this only keeps the requested size for it
 pub fn create_popup_window(
     features: Option<&PopupFeatures>,
     _window_info: Option<&mut WindowInfo>,

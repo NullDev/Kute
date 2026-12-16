@@ -19,6 +19,7 @@ interface SettingOption {
     requires?: string;
     disabledBy?: string;
     hostFeature?: string;
+    site?: string;
     platforms?: string[];
     performance?: boolean | null;
     min?: number;
@@ -383,6 +384,7 @@ class SettingsManager {
         let rendered = false;
 
         for (const setting of Object.values(settings)){
+            if (setting.site) continue;
             if (setting.hostFeature && !kute.hostFeatures?.includes(setting.hostFeature)) continue;
             if (setting.platforms && !setting.platforms.includes(kute.platform ?? "windows")) continue;
             if (hiddenByPerformance(kute.settings.data, setting.id)) continue;
