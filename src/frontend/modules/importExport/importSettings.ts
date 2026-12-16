@@ -1,5 +1,5 @@
-import { kute } from "../client";
-import { getElement } from "../utils";
+import { kute } from "../../client";
+import { getElement } from "../../utils";
 
 const setHolder: HTMLDivElement = document.createElement("div");
 setHolder.className = "settName";

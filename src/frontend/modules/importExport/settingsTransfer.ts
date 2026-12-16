@@ -1,7 +1,7 @@
-import cSettings from "../../cSettings.json";
-import { kute } from "../client";
-import { playerValues } from "../performance";
-import { confirmPopup } from "./confirmPopup";
+import cSettings from "../../../cSettings.json";
+import { kute } from "../../client";
+import { playerValues } from "../../performance";
+import { confirmPopup } from "../confirmPopup";
 
 const FORMAT = "kute-settings";
 const VERSION = 1;

@@ -183,10 +183,10 @@ Object.defineProperty(window, "gameLoaded", {
         import("./modules/inventoryScroll");
         if (!performanceMode) import("./modules/versionTag");
         if (!performanceMode) import("./modules/ranked/rankProgress");
-        import("./modules/importSettings");
+        import("./modules/importExport/importSettings");
         import("./modules/matchmaker/index");
         import("./modules/hotkeys");
-        import("./modules/settingsTransfer");
+        import("./modules/importExport/settingsTransfer");
         import("./modules/diagnostics");
         if (kute.recovery) import("./modules/recovery");
         import("./modules/overlays/nukeCounter");
