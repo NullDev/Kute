@@ -212,7 +212,7 @@ const RESTART_MARK = ' <span style="color: #eb5656" title="Requires Restart">*</
 
 const topButtons = (): [string, string, string, string][] => {
     const openUrl = (url: string): string => `window.chrome.webview.postMessage('open-url, ${url}')`;
-    return [
+    const buttons: [string, string, string, string][] = [
         ["About", "info", "kuteTopBlue", `${globalRef}.showAboutPopup()`],
         ["Website", "language", "kuteTopBlue", openUrl("https://kute.lol")],
         ["Source Code", "code", "kuteTopPink", openUrl("https://github.com/NullDev/Kute")],
@@ -220,6 +220,8 @@ const topButtons = (): [string, string, string, string][] => {
         ["Manage Swapper", "swap_horiz", "kuteTopOrange", `${globalRef}.swapperManager.open()`],
         ["Manage Userscripts", "extension", "kuteTopOrange", `${globalRef}.userscriptManager.open()`],
     ];
+    if (kute.hostFeatures?.includes("sites")) buttons.push(["Other Games", "sports_esports", "kuteTopGreen", `${globalRef}.otherGames.open()`]);
+    return buttons;
 };
 
 class SettingsManager {
