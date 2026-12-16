@@ -2,11 +2,12 @@ import styles from "../../components/matchmaker.css";
 import { kute } from "../../client";
 import { request } from "../../utils";
 import { matches } from "../input/hotkeys";
-import { OFFICIAL_MAPS, mapImageUrl } from "../shared/maps";
+import { mapImageUrl, mapLabel } from "../shared/maps";
 import {
-    DEFAULT_FILTER, MAP_FILTER, MAX_SKIP_RECENT, MODE_FILTER, normalizeMap, readLobbies, rememberLobby, skippedLobbies,
+    DEFAULT_FILTER, MAX_SKIP_RECENT, MODE_FILTER, RAID_MODE, normalizeMap, readLobbies, rememberLobby, skippedLobbies,
     type MatchmakerFilter, type Lobby,
 } from "./filter";
+import { learnMaps, mapIds, pickerMaps } from "./mapList";
 import { SEARCH_INTERVAL_MS, cooldownMs, nextRetryMs, retryAfterMs } from "./pacing";
 
 const REGIONS: Record<string, string> = {
@@ -14,9 +15,7 @@ const REGIONS: Record<string, string> = {
     SIN: "Singapore", DAL: "Dallas", BHN: "Bahrain", BRZ: "Brazil", NY: "New York",
 };
 
-const MAP_NAMES: Record<string, string> = { SkyTemple: "Sky Temple", Krunk_Plaza: "Krunk Plaza", Old_Burg: "Old Burg" };
-
-const MAP_ICON_BY_NAME = new Map(OFFICIAL_MAPS.map((name, index) => [normalizeMap(name), index]));
+const MAP_NAMES: Record<string, string> = { SkyTemple: "Sky Temple" };
 
 const GAME_LIST_URL = "https://matchmaker.krunker.io/game-list?hostname=krunker.io";
 const FETCH_TIMEOUT_MS = 10000;
@@ -90,17 +89,11 @@ function takeSession(key: string): any{
     return value;
 }
 
-function mapIconUrl(map: string): string | null{
-    const index = MAP_ICON_BY_NAME.get(normalizeMap(map));
-    return index === undefined ? null : mapImageUrl(index);
-}
-
-function mapIcon(map: string, className: string): HTMLImageElement | null{
-    const url = mapIconUrl(map);
-    if (!url) return null;
+function mapIcon(mapId: number | null, className: string): HTMLImageElement | null{
+    if (mapId === null) return null;
     const img = document.createElement("img");
     img.className = className;
-    img.src = url;
+    img.src = mapImageUrl(mapId);
     img.alt = "";
     img.loading = "lazy";
     img.onerror = (): void => img.remove();
@@ -121,7 +114,7 @@ function span(className: string, text: string): HTMLSpanElement{
 function lobbyEntry(lobby: Lobby, className: string): HTMLDivElement{
     const entry = document.createElement("div");
     entry.className = `mm-entry ${className}`;
-    const icon = mapIcon(lobby.map, "mm-icon");
+    const icon = mapIcon(lobby.mapId, "mm-icon");
     if (icon) entry.append(icon);
     entry.append(span("mm-region", lobby.region), span("mm-map", lobby.map), span("mm-players", `${lobby.players}/${lobby.limit}`));
     return entry;
@@ -523,9 +516,10 @@ class Matchmaker {
         const rank = (lobby: Lobby): number =>
             (modeRanks.get(lobby.mode) ?? modeRanks.size) * (mapRanks.size + 1) + (mapRanks.get(normalizeMap(lobby.map)) ?? mapRanks.size);
         const lastSlot = (lobby: Lobby): 0 | 1 => (lobby.limit - lobby.players <= 1 ? 1 : 0);
+        const emptyRaid = (lobby: Lobby): 0 | 1 => (lobby.mode === RAID_MODE && lobby.players === 0 ? 1 : 0);
         const passing = lobbies.filter((lobby) => lobby.passes);
         passing.sort((a, b) => {
-            const byRank = rank(a) - rank(b);
+            const byRank = rank(a) - rank(b) || emptyRaid(a) - emptyRaid(b);
             const bySlot = lastSlot(a) - lastSlot(b);
             const byPing = ping(a) - ping(b);
             const byPlayers = b.players - a.players;
@@ -540,6 +534,7 @@ class Matchmaker {
             const pool = passing.filter(
                 (lobby) =>
                     rank(lobby) === rank(top) &&
+                    emptyRaid(lobby) === emptyRaid(top) &&
                     lastSlot(lobby) === lastSlot(top) &&
                     Math.abs(ping(lobby) - ping(top)) <= 20 &&
                     top.players - lobby.players <= 2,
@@ -612,6 +607,7 @@ class Matchmaker {
             preferred: string[];
             label: (value: string) => string;
             icon: (value: string) => string | null;
+            changed?: () => void;
         }
 
         const chipIcon = (url: string | null, chip: HTMLElement, lazy: boolean): void => {
@@ -712,6 +708,28 @@ class Matchmaker {
                 grid.append(chip);
             }
             renderRanked(group);
+            group.changed?.();
+        };
+
+        const mapTitle = (value: string): string => MAP_NAMES[value] ?? mapLabel(value);
+
+        const fillMaps = (): void => {
+            const ids = mapIds();
+            const icon = (value: string): string | null => {
+                const id = ids.get(normalizeMap(value));
+                return id === undefined ? null : mapImageUrl(id);
+            };
+            renderStarred({
+                gridId: "mmMaps",
+                boxId: "mmMapRanks",
+                noun: "map",
+                values: pickerMaps("normal"),
+                picked: filter.maps,
+                preferred: filter.preferredMaps,
+                label: mapTitle,
+                icon,
+            });
+            chips("mmRaidMaps", pickerMaps("raid").map((value) => ({ value, label: mapTitle(value), icon: icon(value) })), filter.raidMaps);
         };
 
         const fill = (): void => {
@@ -725,17 +743,9 @@ class Matchmaker {
                 preferred: filter.preferredModes,
                 label: (value) => value,
                 icon: () => null,
+                changed: () => (element("mmRaids").hidden = !filter.modes.includes(RAID_MODE) && !filter.preferredModes.includes(RAID_MODE)),
             });
-            renderStarred({
-                gridId: "mmMaps",
-                boxId: "mmMapRanks",
-                noun: "map",
-                values: MAP_FILTER,
-                picked: filter.maps,
-                preferred: filter.preferredMaps,
-                label: (value) => MAP_NAMES[value] ?? value,
-                icon: mapIconUrl,
-            });
+            fillMaps();
             element("mmMinPlayers").value = String(filter.minPlayers);
             element("mmMaxPlayers").value = String(filter.maxPlayers);
             element("mmMinTime").value = String(filter.minTime);
@@ -755,6 +765,7 @@ class Matchmaker {
         filter.regions = [...filter.regions];
         filter.modes = [...filter.modes];
         filter.maps = [...filter.maps];
+        filter.raidMaps = [...filter.raidMaps];
         filter.preferredMaps = [...filter.preferredMaps];
         filter.preferredModes = [...filter.preferredModes];
         fill();
@@ -785,7 +796,7 @@ class Matchmaker {
         };
         element("mmDone").onclick = close;
         element("mmReset").onclick = (): void => {
-            Object.assign(filter, DEFAULT_FILTER, { regions: [], modes: [], maps: [], preferredMaps: [], preferredModes: [] });
+            Object.assign(filter, DEFAULT_FILTER, { regions: [], modes: [], maps: [], raidMaps: [], preferredMaps: [], preferredModes: [] });
             fill();
         };
         overlay.addEventListener("mousedown", (event) => {
@@ -801,6 +812,7 @@ class Matchmaker {
             { signal: controller.signal, capture: true },
         );
         document.body.append(overlay);
+        if (await learnMaps() && overlay.isConnected) fillMaps();
     }
 }
 
