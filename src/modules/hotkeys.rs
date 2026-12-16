@@ -14,7 +14,6 @@ pub enum Action {
     DevTools,
 }
 
-// ids and defaults must match DEFAULT_HOTKEYS in frontend/modules/hotkeys.js
 const ACTIONS: [(Action, &str, u16); 5] = [
     (Action::NewLobby, "newLobby", 0x73),
     (Action::Matchmaker, "matchmaker", 0x75),
@@ -23,7 +22,6 @@ const ACTIONS: [(Action, &str, u16); 5] = [
     (Action::DevTools, "devtools", 0x7B),
 ];
 
-// cef_event_flags_t
 const SHIFT: u32 = 2;
 const CONTROL: u32 = 4;
 pub const ALT: u32 = 8;
@@ -39,10 +37,8 @@ struct Binding {
     shift: bool,
 }
 
-// read on every key press, so parsed once and replaced when the page saves new bindings
 static BINDINGS: LazyLock<RwLock<Vec<(Action, Binding)>>> = LazyLock::new(|| RwLock::new(load()));
 
-// missing action: its default. null: cleared by the player
 fn load() -> Vec<(Action, Binding)> {
     let stored = utils::config("hotkeys", serde_json::Map::new());
     ACTIONS
@@ -66,7 +62,6 @@ pub fn reload() {
     *BINDINGS.write().unwrap() = load();
 }
 
-// the hotkey menu waits for a key, F5 must reach it instead of reloading. capped so a page that dies meanwhile can't leave them off
 static PAUSED_UNTIL: Mutex<Option<Instant>> = Mutex::new(None);
 const PAUSE_LIMIT: Duration = Duration::from_secs(15);
 

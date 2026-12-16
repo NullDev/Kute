@@ -1,4 +1,4 @@
-import { kute, ready } from "../client";
+import { kute, ready } from "../../client";
 
 const F20 = 131;
 const ALT_SLOT = "cont_shoot1Key_alt";

@@ -2,7 +2,7 @@ import cSettings from "../cSettings.json";
 import { kute, globalRef } from "./client";
 import { getElement, getInput, checkCompMode } from "./utils";
 import { hiddenByPerformance, overridePerformance } from "./performance";
-import { setRampBoost } from "./modules/rampBoost";
+import { setRampBoost } from "./modules/input/rampBoost";
 import { loadSettingModule } from "./settingModules";
 
 interface SettingOption {

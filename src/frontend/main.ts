@@ -1,8 +1,8 @@
 import styles from "./components/base.css";
 import { kute, ready, globalRef } from "./client";
 import { hook, getElement, checkCompMode } from "./utils";
-import { setRampBoost, syncScrollBinds } from "./modules/rampBoost";
-import { followSpectating, prepareShootBind, syncLeftClick } from "./modules/leftClick";
+import { setRampBoost, syncScrollBinds } from "./modules/input/rampBoost";
+import { followSpectating, prepareShootBind, syncLeftClick } from "./modules/input/leftClick";
 import { postUrls as postIconUrls } from "./modules/kuteIcons/slots";
 import "./modules/managers/registry";
 import "./modules/styles/customCss";
@@ -185,7 +185,7 @@ Object.defineProperty(window, "gameLoaded", {
         if (!performanceMode) import("./modules/ranked/rankProgress");
         import("./modules/importExport/importSettings");
         import("./modules/matchmaker/index");
-        import("./modules/hotkeys");
+        import("./modules/input/hotkeys");
         import("./modules/importExport/settingsTransfer");
         import("./modules/diagnostics");
         if (kute.recovery) import("./modules/recovery");

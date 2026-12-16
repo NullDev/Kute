@@ -3,7 +3,7 @@ import { dressHeaderItem } from "../../headerItem";
 import { getElement, getInput, checkCompMode, request } from "../../utils";
 import { confirmPopup } from "../shared/confirmPopup";
 import { holdRestart, restart } from "./sessionRecovery";
-import { bindings } from "../hotkeys";
+import { bindings } from "../input/hotkeys";
 
 interface Account {
     username: string;

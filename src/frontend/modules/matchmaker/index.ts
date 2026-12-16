@@ -1,7 +1,7 @@
 import styles from "../../components/matchmaker.css";
 import { kute } from "../../client";
 import { request } from "../../utils";
-import { matches } from "../hotkeys";
+import { matches } from "../input/hotkeys";
 import { OFFICIAL_MAPS, mapImageUrl } from "../shared/maps";
 import {
     DEFAULT_FILTER, MAP_FILTER, MAX_SKIP_RECENT, MODE_FILTER, normalizeMap, readLobbies, rememberLobby, skippedLobbies,

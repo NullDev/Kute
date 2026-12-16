@@ -1,6 +1,6 @@
 import html from "../../components/chatLogs.html";
 import { kute } from "../../client";
-import { bindings, matches } from "../hotkeys";
+import { bindings, matches } from "../input/hotkeys";
 
 const MAX_ENTRIES = 2000;
 const STORE_KEY = "kute_chat_logs";

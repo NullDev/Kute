@@ -1,6 +1,6 @@
-import html from "../components/hotkeys.html";
-import { kute } from "../client";
-import { hiddenByPerformance } from "../performance";
+import html from "../../components/hotkeys.html";
+import { kute } from "../../client";
+import { hiddenByPerformance } from "../../performance";
 
 const HOST_FEATURE = "hotkeys";
 const F20 = 131;
