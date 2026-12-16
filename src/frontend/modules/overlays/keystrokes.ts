@@ -1,6 +1,6 @@
-import styles from "../components/keystrokes.css";
-import markup from "../components/keystrokes.html";
-import { kute } from "../client";
+import styles from "../../components/keystrokes.css";
+import markup from "../../components/keystrokes.html";
+import { kute } from "../../client";
 
 const LEFT_CLICK_KEY = 131;
 const WHEEL_LIT_MS = 120;

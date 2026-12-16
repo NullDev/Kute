@@ -1,5 +1,5 @@
-import { kute } from "../client";
-import { getElement, checkCompMode } from "../utils";
+import { kute } from "../../client";
+import { getElement, checkCompMode } from "../../utils";
 
 class HpEnemyCounter {
     numberDisplay: HTMLDivElement;

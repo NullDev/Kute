@@ -189,7 +189,7 @@ Object.defineProperty(window, "gameLoaded", {
         import("./modules/settingsTransfer");
         import("./modules/diagnostics");
         if (kute.recovery) import("./modules/recovery");
-        import("./modules/nukeCounter");
+        import("./modules/overlays/nukeCounter");
         import("./modules/account/accountEndMessage");
         import("./modules/kuteIcons/index");
         import("./modules/menuTimer");
@@ -201,16 +201,16 @@ Object.defineProperty(window, "gameLoaded", {
         import("./modules/modDownload");
         import("./modules/ping/serverPings");
         if (data.rankedAlert) import("./modules/ranked/rankedAlert");
-        if (data.hpEnemyCounter) import("./modules/hpEnemyCounter");
+        if (data.hpEnemyCounter) import("./modules/overlays/hpEnemyCounter");
         if (data.accountManager) import("./modules/account/accountManager");
         if (kute.hostFeatures?.includes("sites")) import("./modules/otherGames");
         if (data.showPing) import("./modules/ping/showPing");
         if (data.realPing) import("./modules/ping/realPing");
         if (data.exitButton) getElement("#clientExit").style.display = "flex";
         import("./modules/rendering/renderFps");
-        if (data.spotifyOverlay && kute.hostFeatures?.includes("spotify")) import("./modules/spotifyOverlay");
+        if (data.spotifyOverlay && kute.hostFeatures?.includes("spotify")) import("./modules/overlays/spotifyOverlay");
         if (data.motionBlur) import("./modules/rendering/motionBlur");
-        if (data.keystrokes) import("./modules/keystrokes");
+        if (data.keystrokes) import("./modules/overlays/keystrokes");
         if (kute.hostFeatures?.includes("custom-sky")) import("./modules/rendering/customSky");
         if (kute.hostFeatures?.includes("appimage-update")) import("./modules/linuxUpdate").catch(() => {});
         if (kute.platform === "linux" && data.fontMetrics) import("./modules/fontMetrics").catch(() => {});

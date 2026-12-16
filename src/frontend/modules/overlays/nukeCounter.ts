@@ -1,5 +1,5 @@
-import styles from "../components/nukeCounter.css";
-import { kute } from "../client";
+import styles from "../../components/nukeCounter.css";
+import { kute } from "../../client";
 
 interface NukeCounterConfig {
     goal: number;
@@ -184,7 +184,7 @@ class NukeCounter {
     }
 
     async showOptions(): Promise<void>{
-        const html = await import("../components/nukeCounterOptions.html");
+        const html = await import("../../components/nukeCounterOptions.html");
         const { config } = this;
 
         const overlay = document.createElement("div");

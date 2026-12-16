@@ -1,6 +1,6 @@
-import styles from "../components/spotifyOverlay.css";
-import markup from "../components/spotifyOverlay.html";
-import { kute } from "../client";
+import styles from "../../components/spotifyOverlay.css";
+import markup from "../../components/spotifyOverlay.html";
+import { kute } from "../../client";
 
 const PROGRESS_STEP_MS = 1000;
 
