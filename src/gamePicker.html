@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<title>Kute</title>
+<style>
+html {
+	height: 100%;
+	background: #121212;
+}
+
+body {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 24px;
+	height: 100%;
+	margin: 0;
+	overflow: hidden;
+	font: 20px Consolas, monospace;
+}
+
+a {
+	visibility: hidden;
+	color: #35e0e8;
+	animation: show 0s 6s forwards;
+}
+
+@keyframes show {
+	to {
+		visibility: visible;
+	}
+}
+</style>
+</head>
+<body>{{links}}</body>
+</html>

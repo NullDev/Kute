@@ -13,6 +13,9 @@ use std::{
 
 pub const SITE_ARG: &str = "--site=";
 pub const OPEN_ARG: &str = "--kute-open=";
+const PICKER_URL: &str = "https://kute.invalid/";
+const PICKER_SETTING: &str = "gamePicker";
+const PICKER_PAGE: &str = include_str!("../gamePicker.html");
 const ERROR_PAGE: &str = "chrome-error://";
 const MAX_URL: usize = 2048;
 const MAX_NAME: usize = 48;
@@ -147,6 +150,10 @@ pub fn document_loaded(browser: &Browser) {
 
 pub fn document_started(browser: &Browser, url: &str) {
     entered(browser, url);
+    if is_picker(url) && !picker_pending() {
+        open(&start_url());
+        return;
+    }
     if mode_of(url) == Mode::Site {
         inject(browser, 1);
     }
@@ -319,6 +326,42 @@ pub fn open(url: &str) {
     }
 }
 
+fn unused_dir(dir: &std::path::Path) -> bool {
+    match std::fs::read_dir(dir) {
+        Ok(mut entries) => entries.next().is_none(),
+        Err(error) => error.kind() == std::io::ErrorKind::NotFound,
+    }
+}
+
+pub fn new_install() -> bool {
+    unused_dir(&utils::settings_dir())
+}
+
+pub fn ask_for_game() {
+    let mut config = crate::CONFIG.lock().unwrap();
+    config.set(PICKER_SETTING, true);
+    config.save();
+}
+
+fn picker_pending() -> bool {
+    utils::config(PICKER_SETTING, false)
+}
+
+fn is_picker(url: &str) -> bool {
+    host_of(url).is_some() && host_of(url) == host_of(PICKER_URL)
+}
+
+pub fn picker_page(url: &str) -> Option<Vec<u8>> {
+    if url != PICKER_URL {
+        return None;
+    }
+    let links: String = std::iter::once((constants::KRUNKER_URL, "Krunker"))
+        .chain(OFFICIAL.iter().map(|site| (site.url.as_str(), site.name.as_str())))
+        .map(|(url, name)| format!("<a href=\"{url}\">{name}</a>"))
+        .collect();
+    Some(PICKER_PAGE.replace("{{links}}", &links).into_bytes())
+}
+
 fn arg_url(prefix: &str) -> Option<String> {
     std::env::args()
         .find_map(|arg| arg.strip_prefix(prefix).map(str::to_string))
@@ -340,13 +383,21 @@ pub fn start_url() -> String {
     if !plain.is_empty() {
         return krunker;
     }
+    if picker_pending() {
+        return PICKER_URL.to_string();
+    }
     let start = utils::config("startSite", String::new());
-    if valid_url(&start) { start } else { krunker }
+    if valid_url(&start) && utils::config("otherGames", true) {
+        start
+    } else {
+        krunker
+    }
 }
 
 pub fn restart_arg() -> Option<String> {
     let url = MAIN_URL.lock().unwrap().clone();
     match mode_of(&url) {
+        Mode::Site if is_picker(&url) => None,
         Mode::Site if valid_url(&url) => Some(format!("{OPEN_ARG}{url}")),
         Mode::Krunker => Some(format!("{OPEN_ARG}{}", constants::KRUNKER_URL)),
         _ => None,
@@ -469,7 +520,13 @@ pub fn store(setting: &str, value: &Value) {
         "siteButton" => clean_buttons(value),
         _ => return,
     };
-    crate::CONFIG.lock().unwrap().set(setting, cleaned);
+    {
+        let mut config = crate::CONFIG.lock().unwrap();
+        config.set(setting, cleaned);
+        if setting == "startSite" {
+            config.set(PICKER_SETTING, false);
+        }
+    }
     crate::config::save_soon();
     if setting == "sites" && main_mode() == Mode::Site {
         show_presence(&MAIN_URL.lock().unwrap().clone());
@@ -680,6 +737,34 @@ mod tests {
         ];
         assert_eq!(official_link(args.into_iter()), Some("https://protox.io/play?match=EU:abc"));
         assert_eq!(official_link(["https://krunker.io/?game=FRA:abc"].into_iter()), None);
+    }
+
+    #[test]
+    fn only_an_unused_folder_is_a_new_install() {
+        let dir = std::env::temp_dir().join(format!("kute-new-install-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        assert!(unused_dir(&dir));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(unused_dir(&dir));
+        std::fs::create_dir(dir.join("cef")).unwrap();
+        assert!(!unused_dir(&dir));
+        std::fs::remove_dir(dir.join("cef")).unwrap();
+        std::fs::write(dir.join("settings.json"), "").unwrap();
+        assert!(!unused_dir(&dir));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn picker_page_links_the_games() {
+        assert_eq!(mode_of(PICKER_URL), Mode::Site);
+        assert!(is_picker(PICKER_URL));
+        assert!(!is_picker("https://krunker.io/"));
+        assert!(!is_picker("about:blank"));
+        let page = String::from_utf8(picker_page(PICKER_URL).unwrap()).unwrap();
+        assert!(page.is_ascii());
+        assert!(page.contains("<a href=\"https://krunker.io\">Krunker</a><a href=\"https://protox.io/\">Protox</a>"));
+        assert!(picker_page("https://kute.invalid/favicon.ico").is_none());
+        assert!(picker_page("https://protox.io/").is_none());
     }
 
     #[test]

@@ -54,9 +54,10 @@
     "otherGames": {
         "name": "Other Games",
         "id": "otherGames",
-        "description": "Use Kute for other browser games. Keep a list of sites and switch with one click, Krunker is always one click back",
-        "type": "none",
+        "description": "Use Kute for other browser games, from the top menu. While this is off, Kute always starts with Krunker",
+        "type": "checkbox",
         "category": "General",
+        "defaultValue": true,
         "button": "Open",
         "buttonAction": "{{kute}}.otherGames.open()",
         "hostFeature": "sites"

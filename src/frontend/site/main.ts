@@ -3,6 +3,7 @@ import icon from "../components/badge.webp";
 import { drawIcon, h, on, shadowHost } from "./dom";
 import { GamesView } from "./gamesView";
 import { Sites, isKrunker } from "./model";
+import { GamePicker, PICKER_HOST } from "./picker";
 import { SettingsView, type SiteInfo } from "./settingsView";
 
 const POST = "kutePost";
@@ -276,7 +277,7 @@ function start(bridge: WebViewBridge): void{
         else resolve();
     });
     Promise.all([info, parsed])
-        .then(([data]) => new SiteMenu(bridge, data))
+        .then(([data]) => (location.hostname === PICKER_HOST ? new GamePicker(bridge, data.settings.data) : new SiteMenu(bridge, data)))
         .catch(() => {});
 }
 
