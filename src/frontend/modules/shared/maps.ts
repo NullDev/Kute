@@ -3,7 +3,7 @@ export const OFFICIAL_MAPS = [
     "Kanji", "Industry", "Lumber", "Evacuation", "Site", "SkyTemple", "Lagoon", "Bureau", "Tortuga", "Tropicano",
     "Krunk_Plaza", "Arena", "Habitat", "Atomic", "Old_Burg", "Throwback", "Stockade", "Facility", "Clockwork", "Laboratory",
     "Shipyard", "Soul Sanctum", "Bazaar", "Erupt", "HQ", "Khepri", "Lush", "Vivo", "Slide Moonlight", "Eterno Simulator",
-    "Stalk Factory", "Eterno Jump", "Frontier", "Bastion", "Piazza", "Barnyard",
+    "Stalk Factory", "Eterno Jump", "Frontier", "Bastion", "Piazza", "Barnyard", "Candy Heist", "Forever Cold",
 ];
 
 const MAPS_URL = "https://gapi.svc.krunker.io/maps";
@@ -11,6 +11,20 @@ const MAPS_URL = "https://gapi.svc.krunker.io/maps";
 export const mapImageUrl = (id: number): string => `https://assets.krunker.io/img/maps/map_${id}.png`;
 
 export const mapLabel = (name: string): string => name.split("_").map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
+
+export async function mapModes(id: number): Promise<number[] | null>{
+    try {
+        const response = await fetch(`${MAPS_URL}/${id}`, { signal: AbortSignal.timeout(8000) });
+        if (!response.ok) return null;
+        const body = await response.json();
+        if (!body?.data) return null;
+        const modes = body.data.config?.modes;
+        return Array.isArray(modes) ? modes : [];
+    }
+    catch {
+        return null;
+    }
+}
 
 let live: Promise<[number, string][]> | null = null;
 
