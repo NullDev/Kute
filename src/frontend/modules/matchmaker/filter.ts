@@ -106,6 +106,16 @@ function allowedModes(filter: MatchmakerFilter): Set<string> | null{
     return filter.maps.length > 0 ? null : new Set([...DEFAULT_MODES, ...filter.preferredModes]);
 }
 
+function timeFits(lobby: Lobby, officialCustom: boolean, minTime: number): boolean{
+    if (lobby.mode === RAID_MODE) return lobby.players === 0 || lobby.timeLeft <= 0;
+    return lobby.timeLeft > 0 ? lobby.timeLeft >= minTime : officialCustom;
+}
+
+export function raidRank(lobby: Lobby): number{
+    if (lobby.mode !== RAID_MODE || lobby.players > 0) return 0;
+    return lobby.timeLeft > 0 ? 2 : 1;
+}
+
 export function readLobbies(games: any[], filter: MatchmakerFilter, skip: ReadonlySet<string> = new Set()): Lobby[]{
     const normalMaps = new Set(filter.maps.map(normalizeMap));
     const raidMaps = new Set(filter.raidMaps.map(normalizeMap));
@@ -140,7 +150,7 @@ export function readLobbies(games: any[], filter: MatchmakerFilter, skip: Readon
             (raid || lobby.players >= filter.minPlayers) &&
             lobby.players <= filter.maxPlayers &&
             lobby.players < lobby.limit &&
-            (lobby.timeLeft > 0 ? !raid && lobby.timeLeft >= filter.minTime : details.oc === 1) &&
+            timeFits(lobby, details.oc === 1, filter.minTime) &&
             !skip.has(id);
         return lobby;
     });

@@ -4,7 +4,7 @@ import { request } from "../../utils";
 import { matches } from "../input/hotkeys";
 import { mapImageUrl, mapLabel } from "../shared/maps";
 import {
-    DEFAULT_FILTER, MAX_SKIP_RECENT, MODE_FILTER, RAID_MODE, normalizeMap, readLobbies, rememberLobby, skippedLobbies,
+    DEFAULT_FILTER, MAX_SKIP_RECENT, MODE_FILTER, RAID_MODE, normalizeMap, raidRank, readLobbies, rememberLobby, skippedLobbies,
     type MatchmakerFilter, type Lobby,
 } from "./filter";
 import { learnMaps, mapIds, pickerMaps } from "./mapList";
@@ -516,10 +516,9 @@ class Matchmaker {
         const rank = (lobby: Lobby): number =>
             (modeRanks.get(lobby.mode) ?? modeRanks.size) * (mapRanks.size + 1) + (mapRanks.get(normalizeMap(lobby.map)) ?? mapRanks.size);
         const lastSlot = (lobby: Lobby): 0 | 1 => (lobby.limit - lobby.players <= 1 ? 1 : 0);
-        const emptyRaid = (lobby: Lobby): 0 | 1 => (lobby.mode === RAID_MODE && lobby.players === 0 ? 1 : 0);
         const passing = lobbies.filter((lobby) => lobby.passes);
         passing.sort((a, b) => {
-            const byRank = rank(a) - rank(b) || emptyRaid(a) - emptyRaid(b);
+            const byRank = rank(a) - rank(b) || raidRank(a) - raidRank(b);
             const bySlot = lastSlot(a) - lastSlot(b);
             const byPing = ping(a) - ping(b);
             const byPlayers = b.players - a.players;
@@ -534,7 +533,7 @@ class Matchmaker {
             const pool = passing.filter(
                 (lobby) =>
                     rank(lobby) === rank(top) &&
-                    emptyRaid(lobby) === emptyRaid(top) &&
+                    raidRank(lobby) === raidRank(top) &&
                     lastSlot(lobby) === lastSlot(top) &&
                     Math.abs(ping(lobby) - ping(top)) <= 20 &&
                     top.players - lobby.players <= 2,
