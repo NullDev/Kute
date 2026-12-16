@@ -51,17 +51,6 @@
         "buttonAction": "{{kute}}.hotkeys.edit()",
         "hostFeature": "hotkeys"
     },
-    "otherGames": {
-        "name": "Other Games",
-        "id": "otherGames",
-        "description": "Use Kute for other browser games, from the top menu. While this is off, Kute always starts with Krunker",
-        "type": "checkbox",
-        "category": "General",
-        "defaultValue": true,
-        "button": "Open",
-        "buttonAction": "{{kute}}.otherGames.open()",
-        "hostFeature": "sites"
-    },
     "performanceMode": {
         "name": "Disable & Hide All Non-Performance Settings",
         "id": "performanceMode",
@@ -233,6 +222,16 @@
         "type": "checkbox",
         "category": "Interface",
         "defaultValue": true
+    },
+    "otherGamesHeader": {
+        "name": "Other Games in Top Menu",
+        "id": "otherGamesHeader",
+        "performance": false,
+        "description": "Adds Other Games to the top menu. The button at the top of these settings is always there",
+        "type": "checkbox",
+        "category": "Interface",
+        "defaultValue": false,
+        "hostFeature": "sites"
     },
     "menuTimer": {
         "name": "Menu Timer",
