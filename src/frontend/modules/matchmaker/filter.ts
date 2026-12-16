@@ -91,7 +91,7 @@ export interface Lobby {
 
 function allowedModes(filter: MatchmakerFilter): Set<string> | null{
     if (filter.modes.length > 0) return new Set(filter.modes);
-    return filter.maps.length > 0 ? null : DEFAULT_MODES;
+    return filter.maps.length > 0 ? null : new Set([...DEFAULT_MODES, ...filter.preferredModes]);
 }
 
 export function readLobbies(games: any[], filter: MatchmakerFilter, skip: ReadonlySet<string> = new Set()): Lobby[]{
