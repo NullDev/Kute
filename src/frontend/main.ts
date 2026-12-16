@@ -2,7 +2,7 @@ import styles from "./components/base.css";
 import { kute, ready, globalRef } from "./client";
 import { hook, getElement, checkCompMode } from "./utils";
 import { setRampBoost, syncScrollBinds } from "./modules/rampBoost";
-import { prepareShootBind, syncLeftClick } from "./modules/leftClick";
+import { followSpectating, prepareShootBind, syncLeftClick } from "./modules/leftClick";
 import { postUrls as postIconUrls } from "./modules/kuteIcons/slots";
 import "./modules/managers/registry";
 import "./modules/customCss";
@@ -35,6 +35,7 @@ document.addEventListener(
         if (isBenchPage) return;
 
         prepareShootBind();
+        followSpectating();
         import("./modules/gameFpsLimit");
         import("./modules/logoBadge");
 
