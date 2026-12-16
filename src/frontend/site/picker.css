@@ -1,0 +1,101 @@
+.picker {
+	position: fixed;
+	inset: 0;
+	display: flex;
+	overflow: auto;
+	font-size: 15px;
+	background: #121212;
+	pointer-events: auto;
+}
+
+.center {
+	margin: auto;
+	padding: 24px;
+	text-align: center;
+}
+
+.mark {
+	width: 96px;
+	height: 96px;
+}
+
+.stage h1 {
+	margin: 12px 0 6px 0;
+	font-size: 26px;
+	font-weight: bold;
+	color: #35e0e8;
+}
+
+.stage p {
+	margin: 0;
+	color: #999;
+}
+
+.cards {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 16px;
+	margin-top: 32px;
+}
+
+.card {
+	width: 200px;
+	padding: 28px 16px 24px 16px;
+	border-radius: 14px;
+	background: #1e1e1e;
+	box-shadow: inset 0 0 0 1px #333;
+	transition: background 0.15s, box-shadow 0.15s;
+}
+
+.card:hover,
+.card:focus-visible {
+	outline: none;
+	background: #262626;
+	box-shadow: inset 0 0 0 2px #35e0e8;
+}
+
+.card .avatar {
+	display: block;
+	width: 64px;
+	height: 64px;
+	margin: 0 auto 16px auto;
+	border-radius: 16px;
+	font-size: 32px;
+	line-height: 64px;
+}
+
+.card b,
+.card small {
+	display: block;
+}
+
+.card b {
+	font-size: 20px;
+}
+
+.card small {
+	margin-top: 4px;
+	font-size: 13px;
+	color: #999;
+}
+
+.other {
+	width: 440px;
+	max-width: 100%;
+	margin: 28px auto 0 auto;
+	text-align: left;
+}
+
+.other .field {
+	padding: 11px 13px;
+}
+
+.other .hint {
+	min-height: 21px;
+	margin: 0 0 8px 0;
+}
+
+.stage .hint.bad {
+	color: #ff6b6b;
+}

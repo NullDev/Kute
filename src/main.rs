@@ -140,12 +140,16 @@ fn main() {
     std::sync::LazyLock::force(&modules::eventlog::START);
 
     let bench = modules::bench::config();
+    let new_install = bench.is_none() && modules::sites::new_install();
     if let Some(bench) = bench {
         modules::bench::prepare_environment(bench);
     } else {
         modules::lifecycle::wait_for_previous_instance();
         modules::lifecycle::register_instance();
         modules::recovery::start();
+    }
+    if new_install {
+        modules::sites::ask_for_game();
     }
     #[cfg(feature = "packaged")]
     {

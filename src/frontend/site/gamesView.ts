@@ -9,7 +9,7 @@ function colorFor(text: string): string{
     return COLORS[sum % COLORS.length];
 }
 
-function avatar(name: string, key: string): HTMLElement{
+export function avatar(name: string, key: string): HTMLElement{
     const element = h("span", { className: "avatar" }, (name.trim().charAt(0) || "?").toUpperCase());
     element.style.background = colorFor(key);
     return element;

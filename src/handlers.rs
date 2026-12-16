@@ -114,6 +114,9 @@ wrap_resource_request_handler! {
             if modules::bench::active() && url.contains(modules::bench::BENCH_PATH) {
                 return modules::resource::serve("text/html", modules::bench::STUB_PAGE.as_bytes().to_vec());
             }
+            if let Some(page) = modules::sites::picker_page(&url) {
+                return modules::resource::serve("text/html", page);
+            }
             if let Some(bytes) = modules::swapper::swap_for(&url) {
                 debug_print!("handlers: swapping {url}");
                 let filename = utils::krunker_path(&url).unwrap_or("");
