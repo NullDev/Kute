@@ -1,4 +1,4 @@
-import type { ListedScript } from "./managers/userscripts";
+import type { ListedScript } from "./userscripts";
 
 const WITHDRAWN = [{ key: "scoreboardName.js", name: "Scoreboard Name", author: "Kute" }];
 const DONE_KEY = "kute_withdrawn";

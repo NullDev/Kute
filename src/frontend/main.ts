@@ -170,7 +170,7 @@ Object.defineProperty(window, "gameLoaded", {
         import("./modules/about/changelog");
         import("./modules/about/about");
         import("./modules/managers/index");
-        import("./modules/withdrawn");
+        import("./modules/managers/withdrawn");
         import("./modules/autoDetect/index");
         const { data } = kute.settings;
         if (data.clanColors !== false && data.disableOnlineFeatures !== true) import("./modules/players/clanColors");
