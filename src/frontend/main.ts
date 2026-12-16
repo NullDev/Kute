@@ -1,12 +1,12 @@
 import styles from "./components/base.css";
 import { kute, ready, globalRef } from "./client";
 import { hook, getElement, checkCompMode } from "./utils";
-import { setRampBoost, syncScrollBinds } from "./modules/rampBoost";
-import { followSpectating, prepareShootBind, syncLeftClick } from "./modules/leftClick";
+import { setRampBoost, syncScrollBinds } from "./modules/input/rampBoost";
+import { followSpectating, prepareShootBind, syncLeftClick } from "./modules/input/leftClick";
 import { postUrls as postIconUrls } from "./modules/kuteIcons/slots";
 import "./modules/managers/registry";
-import "./modules/customCss";
-import "./modules/sessionRecovery";
+import "./modules/styles/customCss";
+import "./modules/account/sessionRecovery";
 
 const isBenchPage = location.pathname === "/kute-bench";
 if (isBenchPage) import("./modules/autoDetect/bench");
@@ -15,7 +15,7 @@ if (!isBenchPage && localStorage.getItem("krk_advanced") === null) localStorage.
 if (!isBenchPage) postIconUrls();
 if (!isBenchPage){
     ready.then(() => {
-        if (kute.settings?.data?.kuteCss === true) import("./modules/kuteCss").catch(() => {});
+        if (kute.settings?.data?.kuteCss === true) import("./modules/styles/kuteCss").catch(() => {});
     });
 }
 
@@ -36,8 +36,8 @@ document.addEventListener(
 
         prepareShootBind();
         followSpectating();
-        import("./modules/gameFpsLimit");
-        import("./modules/logoBadge");
+        import("./modules/rendering/gameFpsLimit");
+        import("./modules/about/logoBadge");
 
         const baseCSS = document.createElement("style");
         baseCSS.textContent = styles;
@@ -167,53 +167,53 @@ Object.defineProperty(window, "gameLoaded", {
         );
         import("./notifications");
         import("./settings");
-        import("./modules/changelog");
-        import("./modules/about");
+        import("./modules/about/changelog");
+        import("./modules/about/about");
         import("./modules/managers/index");
-        import("./modules/withdrawn");
+        import("./modules/managers/withdrawn");
         import("./modules/autoDetect/index");
         const { data } = kute.settings;
-        if (data.clanColors !== false && data.disableOnlineFeatures !== true) import("./modules/clanColors");
-        import("./modules/badges");
-        import("./modules/externalQueue");
+        if (data.clanColors !== false && data.disableOnlineFeatures !== true) import("./modules/players/clanColors");
+        import("./modules/players/badges");
+        import("./modules/ranked/externalQueue");
         const performanceMode = data.performanceMode === true;
         if (!performanceMode) import("./modules/bpClaimAll");
         import("./modules/args");
         import("./modules/fixes");
         import("./modules/inventoryScroll");
-        if (!performanceMode) import("./modules/versionTag");
-        if (!performanceMode) import("./modules/rankProgress");
-        import("./modules/importSettings");
-        import("./modules/matchmaker");
-        import("./modules/hotkeys");
-        import("./modules/settingsTransfer");
+        if (!performanceMode) import("./modules/about/versionTag");
+        if (!performanceMode) import("./modules/ranked/rankProgress");
+        import("./modules/importExport/importSettings");
+        import("./modules/matchmaker/index");
+        import("./modules/input/hotkeys");
+        import("./modules/importExport/settingsTransfer");
         import("./modules/diagnostics");
         if (kute.recovery) import("./modules/recovery");
-        import("./modules/nukeCounter");
-        import("./modules/accountEndMessage");
+        import("./modules/overlays/nukeCounter");
+        import("./modules/account/accountEndMessage");
         import("./modules/kuteIcons/index");
         import("./modules/menuTimer");
         import("./modules/hudEditor/index");
-        import("./modules/blockedChatWarning");
+        import("./modules/chat/blockedChatWarning");
         if (data.hsSound) import("./modules/hsSound");
-        if (data.betterChat) import("./modules/betterChat");
-        if (data.chatLogs) import("./modules/chatLogs");
+        if (data.betterChat) import("./modules/chat/betterChat");
+        if (data.chatLogs) import("./modules/chat/chatLogs");
         import("./modules/modDownload");
-        import("./modules/serverPings");
-        if (data.rankedAlert) import("./modules/rankedAlert");
-        if (data.hpEnemyCounter) import("./modules/hpEnemyCounter");
-        if (data.accountManager) import("./modules/accountManager");
+        import("./modules/ping/serverPings");
+        if (data.rankedAlert) import("./modules/ranked/rankedAlert");
+        if (data.hpEnemyCounter) import("./modules/overlays/hpEnemyCounter");
+        if (data.accountManager) import("./modules/account/accountManager");
         if (kute.hostFeatures?.includes("sites")) import("./modules/otherGames");
-        if (data.showPing) import("./modules/showPing");
-        if (data.realPing) import("./modules/realPing");
+        if (data.showPing) import("./modules/ping/showPing");
+        if (data.realPing) import("./modules/ping/realPing");
         if (data.exitButton) getElement("#clientExit").style.display = "flex";
-        import("./modules/renderFps");
-        if (data.spotifyOverlay && kute.hostFeatures?.includes("spotify")) import("./modules/spotifyOverlay");
-        if (data.motionBlur) import("./modules/motionBlur");
-        if (data.keystrokes) import("./modules/keystrokes");
-        if (kute.hostFeatures?.includes("custom-sky")) import("./modules/customSky");
+        import("./modules/rendering/renderFps");
+        if (data.spotifyOverlay && kute.hostFeatures?.includes("spotify")) import("./modules/overlays/spotifyOverlay");
+        if (data.motionBlur) import("./modules/rendering/motionBlur");
+        if (data.keystrokes) import("./modules/overlays/keystrokes");
+        if (kute.hostFeatures?.includes("custom-sky")) import("./modules/rendering/customSky");
         if (kute.hostFeatures?.includes("appimage-update")) import("./modules/linuxUpdate").catch(() => {});
-        if (kute.platform === "linux" && data.fontMetrics) import("./modules/fontMetrics").catch(() => {});
+        if (kute.platform === "linux" && data.fontMetrics) import("./modules/styles/fontMetrics").catch(() => {});
 
         if (data.rampBoost && !checkCompMode()){
             setRampBoost(true);
