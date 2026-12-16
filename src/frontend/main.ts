@@ -5,7 +5,7 @@ import { setRampBoost, syncScrollBinds } from "./modules/rampBoost";
 import { followSpectating, prepareShootBind, syncLeftClick } from "./modules/leftClick";
 import { postUrls as postIconUrls } from "./modules/kuteIcons/slots";
 import "./modules/managers/registry";
-import "./modules/customCss";
+import "./modules/styles/customCss";
 import "./modules/account/sessionRecovery";
 
 const isBenchPage = location.pathname === "/kute-bench";
@@ -15,7 +15,7 @@ if (!isBenchPage && localStorage.getItem("krk_advanced") === null) localStorage.
 if (!isBenchPage) postIconUrls();
 if (!isBenchPage){
     ready.then(() => {
-        if (kute.settings?.data?.kuteCss === true) import("./modules/kuteCss").catch(() => {});
+        if (kute.settings?.data?.kuteCss === true) import("./modules/styles/kuteCss").catch(() => {});
     });
 }
 
@@ -213,7 +213,7 @@ Object.defineProperty(window, "gameLoaded", {
         if (data.keystrokes) import("./modules/overlays/keystrokes");
         if (kute.hostFeatures?.includes("custom-sky")) import("./modules/rendering/customSky");
         if (kute.hostFeatures?.includes("appimage-update")) import("./modules/linuxUpdate").catch(() => {});
-        if (kute.platform === "linux" && data.fontMetrics) import("./modules/fontMetrics").catch(() => {});
+        if (kute.platform === "linux" && data.fontMetrics) import("./modules/styles/fontMetrics").catch(() => {});
 
         if (data.rampBoost && !checkCompMode()){
             setRampBoost(true);

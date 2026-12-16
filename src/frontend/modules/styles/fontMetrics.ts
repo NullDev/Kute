@@ -1,4 +1,4 @@
-import { kute } from "../client";
+import { kute } from "../../client";
 
 const STYLE_ID = "kute_fontMetrics";
 const FAMILY = "gamefont";

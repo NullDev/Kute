@@ -1,4 +1,4 @@
-import { kute, ready } from "../client";
+import { kute, ready } from "../../client";
 
 const IMPORTS = /@import\s+(?:url\([^)]*\)|"[^"]*"|'[^']*')[^;]*;?/gi;
 

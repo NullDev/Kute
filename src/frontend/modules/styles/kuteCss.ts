@@ -1,6 +1,6 @@
-import { kute } from "../client";
-import remap from "../components/kuteThemeRemap.css";
-import theme from "../components/kuteTheme.css";
+import { kute } from "../../client";
+import remap from "../../components/kuteThemeRemap.css";
+import theme from "../../components/kuteTheme.css";
 
 const css = remap + theme;
 
