@@ -184,7 +184,7 @@ Object.defineProperty(window, "gameLoaded", {
         if (!performanceMode) import("./modules/versionTag");
         if (!performanceMode) import("./modules/rankProgress");
         import("./modules/importSettings");
-        import("./modules/matchmaker");
+        import("./modules/matchmaker/index");
         import("./modules/hotkeys");
         import("./modules/settingsTransfer");
         import("./modules/diagnostics");

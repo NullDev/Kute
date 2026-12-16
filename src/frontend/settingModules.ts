@@ -13,7 +13,7 @@ const loaders: Record<string, () => Promise<unknown>> = {
     hsSound: () => import("./modules/hsSound"),
     keystrokes: () => import("./modules/keystrokes"),
     kuteCss: () => import("./modules/kuteCss"),
-    matchmaker: () => import("./modules/matchmaker"),
+    matchmaker: () => import("./modules/matchmaker/index"),
     menuTimer: () => import("./modules/menuTimer"),
     motionBlur: () => import("./modules/motionBlur"),
     nukeCounter: () => import("./modules/nukeCounter"),

@@ -1,13 +1,13 @@
-import styles from "../components/matchmaker.css";
-import { kute } from "../client";
-import { request } from "../utils";
-import { matches } from "./hotkeys";
-import { OFFICIAL_MAPS, mapImageUrl } from "./maps";
+import styles from "../../components/matchmaker.css";
+import { kute } from "../../client";
+import { request } from "../../utils";
+import { matches } from "../hotkeys";
+import { OFFICIAL_MAPS, mapImageUrl } from "../maps";
 import {
     DEFAULT_FILTER, MAP_FILTER, MAX_SKIP_RECENT, MODE_FILTER, normalizeMap, readLobbies, rememberLobby, skippedLobbies,
     type MatchmakerFilter, type Lobby,
-} from "./matchmakerFilter";
-import { SEARCH_INTERVAL_MS, cooldownMs, nextRetryMs, retryAfterMs } from "./matchmakerPacing";
+} from "./filter";
+import { SEARCH_INTERVAL_MS, cooldownMs, nextRetryMs, retryAfterMs } from "./pacing";
 
 const REGIONS: Record<string, string> = {
     SV: "Silicon Valley", TOK: "Tokyo", FRA: "Frankfurt", MBI: "Mumbai", SYD: "Sydney",
@@ -565,7 +565,7 @@ class Matchmaker {
     }
 
     async showFilters(): Promise<void>{
-        const html = await import("../components/matchmakerFilters.html");
+        const html = await import("../../components/matchmakerFilters.html");
         const { filter } = this;
 
         const overlay = document.createElement("div");
