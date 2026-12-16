@@ -135,6 +135,7 @@ pub fn set_target_fps(fps_limit: u64) {
 static GAME_FPS_LIMIT: AtomicU64 = AtomicU64::new(0);
 static MENU_FPS_LIMIT: AtomicU64 = AtomicU64::new(0);
 static IN_MENU: AtomicBool = AtomicBool::new(true);
+static PAGE_LEAVING: AtomicBool = AtomicBool::new(false);
 
 pub fn effective_fps_limit(game: u64, menu: u64, in_menu: bool) -> u64 {
     match (in_menu, game, menu) {
@@ -146,6 +147,10 @@ pub fn effective_fps_limit(game: u64, menu: u64, in_menu: bool) -> u64 {
 
 fn apply_fps_limit() {
     if modules::bench::active() {
+        return;
+    }
+    if PAGE_LEAVING.load(Ordering::Relaxed) {
+        set_target_fps(0);
         return;
     }
     set_target_fps(effective_fps_limit(
@@ -163,6 +168,12 @@ pub fn set_game_fps_limit(fps_limit: u64) {
 pub fn set_menu_fps_limit(fps_limit: u64) {
     MENU_FPS_LIMIT.store(fps_limit, Ordering::Relaxed);
     apply_fps_limit();
+}
+
+pub fn set_page_leaving(leaving: bool) {
+    if PAGE_LEAVING.swap(leaving, Ordering::Relaxed) != leaving {
+        apply_fps_limit();
+    }
 }
 
 pub fn set_in_menu(in_menu: bool) {

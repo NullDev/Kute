@@ -176,6 +176,7 @@ wrap_request_handler! {
                 && frame.is_main() != 0
             {
                 modules::swapper::rescan();
+                app::set_page_leaving(true);
             }
             0
         }
@@ -393,6 +394,22 @@ wrap_load_handler! {
     struct KuteLoadHandler;
 
     impl LoadHandler {
+        fn on_loading_state_change(
+            &self,
+            browser: Option<&mut Browser>,
+            is_loading: ::std::os::raw::c_int,
+            _can_go_back: ::std::os::raw::c_int,
+            _can_go_forward: ::std::os::raw::c_int,
+        ) {
+            if let Some(browser) = browser
+                && browser.is_popup() == 0
+                && is_loading == 0
+            {
+                debug_print!("handlers: page loading stopped");
+                app::set_page_leaving(false);
+            }
+        }
+
         fn on_load_start(&self, browser: Option<&mut Browser>, frame: Option<&mut Frame>, _transition_type: TransitionType) {
             let (Some(browser), Some(frame)) = (browser, frame) else { return };
             if browser.is_popup() == 0 && frame.is_main() != 0 {
