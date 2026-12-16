@@ -17,7 +17,7 @@ const loaders: Record<string, () => Promise<unknown>> = {
     menuTimer: () => import("./modules/menuTimer"),
     motionBlur: () => import("./modules/rendering/motionBlur"),
     nukeCounter: () => import("./modules/overlays/nukeCounter"),
-    otherGames: () => import("./modules/otherGames"),
+    otherGamesHeader: () => import("./modules/otherGames"),
     rampBoost: () => import("./modules/input/rampBoost"),
     rankedAlert: () => import("./modules/ranked/rankedAlert"),
     realPing: () => import("./modules/ping/realPing"),

@@ -11,23 +11,19 @@ class OtherGames {
     item: HTMLDivElement = document.createElement("div");
     separator: HTMLDivElement = document.createElement("div");
     observer = new MutationObserver(() => this.place());
-    enabled = false;
-    close: (() => void) | null = null;
 
     constructor(){
         this.item.addEventListener("click", () => this.open());
-        kute.settings.toggleOtherGames = (enabled): void => this.toggle(enabled);
+        kute.settings.toggleOtherGamesHeader = (enabled): void => this.toggle(enabled);
         kute.otherGames = { open: (): void => this.open() };
-        this.toggle(kute.settings.data.otherGames !== false);
+        this.toggle(kute.settings.data.otherGamesHeader === true);
     }
 
     toggle(enabled: boolean): void{
-        this.enabled = enabled;
         this.observer.disconnect();
         if (!enabled){
             this.item.remove();
             this.separator.remove();
-            this.close?.();
             return;
         }
         this.place();
@@ -46,10 +42,6 @@ class OtherGames {
     }
 
     open(): void{
-        if (!this.enabled){
-            kute.showNotification("Turn Other Games on first", false, 4);
-            return;
-        }
         if (document.getElementById(HOST_ID)) return;
 
         const { host, root } = shadowHost(css, false);
@@ -59,9 +51,7 @@ class OtherGames {
         const close = (): void => {
             escape.abort();
             host.remove();
-            this.close = null;
         };
-        this.close = close;
 
         const sites = new Sites(window.chrome.webview, kute.settings.data);
         const games = new GamesView(sites, location.href, close);

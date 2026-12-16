@@ -23,7 +23,6 @@
 	top: 33px;
 }
 
-/* season 10 menu puts the class card over krunker's own spot (bottom 225px), this band is free in both menus */
 #teamSelector {
 	bottom: 290px !important;
 }
@@ -147,6 +146,14 @@ div #setHed_local,
 	--kute-top: #ff8a1f;
 }
 
+.kuteTopGreen {
+	--kute-top: #4ade80;
+}
+
+.kuteTopButton:last-child:nth-child(odd) {
+	grid-column: 1 / -1;
+}
+
 #menuWindow .kuteHiddenBanner {
 	display: flex;
 	align-items: center;
@@ -177,7 +184,6 @@ div #setHed_local,
 	margin-left: 12px;
 }
 
-/* beats krunker's #menuWindow.dark div */
 #menuWindow .settName .kuteDesc {
 	margin-top: 2px;
 	color: rgba(255, 255, 255, 0.45);
@@ -185,7 +191,6 @@ div #setHed_local,
 	line-height: 1.3;
 }
 
-/* krunker's switch, locked to our Raw Input setting (settings.js lockRawMouse) */
 #menuWindow .switch input:disabled + .slider {
 	opacity: 0.35;
 	cursor: not-allowed;
