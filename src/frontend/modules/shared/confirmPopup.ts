@@ -6,7 +6,7 @@ interface ConfirmOptions {
 }
 
 export async function confirmPopup(options: ConfirmOptions): Promise<boolean>{
-    const html = await import("../components/confirm.html");
+    const html = await import("../../components/confirm.html");
 
     const overlay = document.createElement("div");
     overlay.style.cssText =

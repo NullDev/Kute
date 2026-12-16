@@ -1,6 +1,6 @@
 import html from "../components/recovery.html";
 import { kute } from "../client";
-import { confirmPopup } from "./confirmPopup";
+import { confirmPopup } from "./shared/confirmPopup";
 
 const send = (command: string): void => window.chrome.webview.postMessage(`recovery-${command}`);
 

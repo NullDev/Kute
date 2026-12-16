@@ -1,6 +1,6 @@
 import panelHtml from "../../components/kuteIcons.html";
 import { kute } from "../../client";
-import { confirmPopup } from "../confirmPopup";
+import { confirmPopup } from "../shared/confirmPopup";
 import { SLOTS, postUrls, type IconSlot, type HidingSetting } from "./slots";
 
 const PREVIEW = "https://krunker.io/kute-icons/";

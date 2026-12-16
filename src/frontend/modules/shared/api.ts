@@ -1,4 +1,4 @@
-import { kute, ready } from "../client";
+import { kute, ready } from "../../client";
 
 const HEALTH_TIMEOUT_MS = 4000;
 const REQUEST_TIMEOUT_MS = 5000;

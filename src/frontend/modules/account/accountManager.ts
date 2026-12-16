@@ -1,7 +1,7 @@
 import { kute } from "../../client";
 import { dressHeaderItem } from "../../headerItem";
 import { getElement, getInput, checkCompMode, request } from "../../utils";
-import { confirmPopup } from "../confirmPopup";
+import { confirmPopup } from "../shared/confirmPopup";
 import { holdRestart, restart } from "./sessionRecovery";
 import { bindings } from "../hotkeys";
 

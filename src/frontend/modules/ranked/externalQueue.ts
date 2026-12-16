@@ -1,5 +1,5 @@
 import { getElement } from "../../utils";
-import { mapImageUrl, mapLabel, officialMaps } from "../maps";
+import { mapImageUrl, mapLabel, officialMaps } from "../shared/maps";
 import { chosenSound, kuteSound, volume } from "./queueSound";
 
 const externalQueue: HTMLButtonElement = document.createElement("button");

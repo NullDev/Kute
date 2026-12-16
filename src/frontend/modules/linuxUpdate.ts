@@ -1,5 +1,5 @@
 import { kute } from "../client";
-import { confirmPopup } from "./confirmPopup";
+import { confirmPopup } from "./shared/confirmPopup";
 
 const ASKED_KEY = "kute_update_asked";
 const READY_KEY = "kute_update_ready";

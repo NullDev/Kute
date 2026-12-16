@@ -1,5 +1,5 @@
 import { kute } from "../../client";
-import api from "../api";
+import api from "../shared/api";
 
 const RECONNECT_S = [2, 4, 8, 16, 30];
 const SYNC_MS = 2000;
