@@ -1,5 +1,5 @@
 import { marked } from "marked";
-import { kute } from "../client";
+import { kute } from "../../client";
 
 function semverCompare(a: string, b: string): number{
     return a.localeCompare(b, undefined, {
@@ -57,7 +57,7 @@ async function positionOf(version: string): Promise<number>{
 
 (async(): Promise<void> => {
     async function showChangelogPopup(version: string): Promise<void>{
-        const [html, logo] = await Promise.all([import("../components/changelog.html"), import("../components/logo.webp")]);
+        const [html, logo] = await Promise.all([import("../../components/changelog.html"), import("../../components/logo.webp")]);
         const overlay = document.createElement("div");
         overlay.style = `
 			position: fixed;

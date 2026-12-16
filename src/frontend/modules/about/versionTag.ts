@@ -1,4 +1,4 @@
-import { kute } from "../client";
+import { kute } from "../../client";
 
 class VersionTag {
     constructor(){

@@ -1,9 +1,9 @@
-import { kute } from "../client";
+import { kute } from "../../client";
 
 async function showAboutPopup(): Promise<void>{
     if (document.querySelector("#aboutPopupHost")) return;
 
-    const [html, logo] = await Promise.all([import("../components/about.html"), import("../components/logo.webp")]);
+    const [html, logo] = await Promise.all([import("../../components/about.html"), import("../../components/logo.webp")]);
 
     const overlay = document.createElement("div");
     overlay.style = `

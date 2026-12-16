@@ -1,4 +1,4 @@
-import logo from "../components/logo.webp";
+import logo from "../../components/logo.webp";
 
 class LogoBadge {
     constructor(){

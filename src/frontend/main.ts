@@ -37,7 +37,7 @@ document.addEventListener(
         prepareShootBind();
         followSpectating();
         import("./modules/rendering/gameFpsLimit");
-        import("./modules/logoBadge");
+        import("./modules/about/logoBadge");
 
         const baseCSS = document.createElement("style");
         baseCSS.textContent = styles;
@@ -167,8 +167,8 @@ Object.defineProperty(window, "gameLoaded", {
         );
         import("./notifications");
         import("./settings");
-        import("./modules/changelog");
-        import("./modules/about");
+        import("./modules/about/changelog");
+        import("./modules/about/about");
         import("./modules/managers/index");
         import("./modules/withdrawn");
         import("./modules/autoDetect/index");
@@ -181,7 +181,7 @@ Object.defineProperty(window, "gameLoaded", {
         import("./modules/args");
         import("./modules/fixes");
         import("./modules/inventoryScroll");
-        if (!performanceMode) import("./modules/versionTag");
+        if (!performanceMode) import("./modules/about/versionTag");
         if (!performanceMode) import("./modules/ranked/rankProgress");
         import("./modules/importExport/importSettings");
         import("./modules/matchmaker/index");
