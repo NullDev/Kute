@@ -194,10 +194,10 @@ Object.defineProperty(window, "gameLoaded", {
         import("./modules/kuteIcons/index");
         import("./modules/menuTimer");
         import("./modules/hudEditor/index");
-        import("./modules/blockedChatWarning");
+        import("./modules/chat/blockedChatWarning");
         if (data.hsSound) import("./modules/hsSound");
-        if (data.betterChat) import("./modules/betterChat");
-        if (data.chatLogs) import("./modules/chatLogs");
+        if (data.betterChat) import("./modules/chat/betterChat");
+        if (data.chatLogs) import("./modules/chat/chatLogs");
         import("./modules/modDownload");
         import("./modules/serverPings");
         if (data.rankedAlert) import("./modules/rankedAlert");

@@ -1,5 +1,5 @@
-import { kute } from "../client";
-import { getElement, getInput } from "../utils";
+import { kute } from "../../client";
+import { getElement, getInput } from "../../utils";
 
 class BetterChat {
     teamModes: Set<string>;
@@ -34,7 +34,7 @@ class BetterChat {
             "Team Defender",
         ]);
         this.styles = document.createElement("style");
-        import("../components/betterChat.css").then((css) => {
+        import("../../components/betterChat.css").then((css) => {
             this.styles.innerHTML = css.default;
         });
 
