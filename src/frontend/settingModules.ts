@@ -20,8 +20,8 @@ const loaders: Record<string, () => Promise<unknown>> = {
     otherGames: () => import("./modules/otherGames"),
     rampBoost: () => import("./modules/rampBoost"),
     rankedAlert: () => import("./modules/ranked/rankedAlert"),
-    realPing: () => import("./modules/realPing"),
-    showPing: () => import("./modules/showPing"),
+    realPing: () => import("./modules/ping/realPing"),
+    showPing: () => import("./modules/ping/showPing"),
     spotifyOverlay: () => import("./modules/spotifyOverlay"),
 };
 

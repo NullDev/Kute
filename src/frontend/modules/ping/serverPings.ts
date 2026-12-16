@@ -1,4 +1,4 @@
-import { request } from "../utils";
+import { request } from "../../utils";
 
 const PING_ATTR = "data-kute-ping";
 const MAX_AGE_MS = 60_000;

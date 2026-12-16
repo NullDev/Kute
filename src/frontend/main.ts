@@ -199,13 +199,13 @@ Object.defineProperty(window, "gameLoaded", {
         if (data.betterChat) import("./modules/chat/betterChat");
         if (data.chatLogs) import("./modules/chat/chatLogs");
         import("./modules/modDownload");
-        import("./modules/serverPings");
+        import("./modules/ping/serverPings");
         if (data.rankedAlert) import("./modules/ranked/rankedAlert");
         if (data.hpEnemyCounter) import("./modules/hpEnemyCounter");
         if (data.accountManager) import("./modules/account/accountManager");
         if (kute.hostFeatures?.includes("sites")) import("./modules/otherGames");
-        if (data.showPing) import("./modules/showPing");
-        if (data.realPing) import("./modules/realPing");
+        if (data.showPing) import("./modules/ping/showPing");
+        if (data.realPing) import("./modules/ping/realPing");
         if (data.exitButton) getElement("#clientExit").style.display = "flex";
         import("./modules/renderFps");
         if (data.spotifyOverlay && kute.hostFeatures?.includes("spotify")) import("./modules/spotifyOverlay");

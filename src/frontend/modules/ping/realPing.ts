@@ -1,5 +1,5 @@
-import { kute } from "../client";
-import { waitForElement } from "../utils";
+import { kute } from "../../client";
+import { waitForElement } from "../../utils";
 
 class RealPing {
     ingamePing: HTMLElement | null = null;

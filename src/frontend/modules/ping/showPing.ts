@@ -1,4 +1,4 @@
-import { kute } from "../client";
+import { kute } from "../../client";
 
 class ShowPing {
     originalGenList: () => string = window.windows[22].genList;
