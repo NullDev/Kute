@@ -622,6 +622,7 @@ wrap_app! {
             cmd.append_switch(Some(&CefString::from("disable-pinch")));
             cmd.append_switch(Some(&CefString::from("no-startup-window")));
             cmd.append_switch(Some(&CefString::from("hide-crash-restore-bubble")));
+            merge_list_switch(cmd, "disable-features", "UseActionsForBrowserCommands");
             #[cfg(target_os = "linux")]
             cmd.append_switch(Some(&CefString::from("no-first-run")));
             #[cfg(target_os = "linux")]
