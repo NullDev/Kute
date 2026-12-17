@@ -60,6 +60,7 @@ pub mod modules {
     pub mod obs;
     #[cfg(target_os = "linux")]
     pub use crate::linux::obs;
+    pub mod online;
     #[cfg(windows)]
     pub mod overlays;
     pub mod ping;
@@ -198,6 +199,7 @@ fn main() {
     }
 
     run_message_loop();
+    modules::online::set_on_site(false);
     debug_print!("main: message loop ended");
     shutdown();
     debug_print!("main: cef shut down");

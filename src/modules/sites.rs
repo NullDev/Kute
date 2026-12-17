@@ -122,6 +122,7 @@ fn entered(browser: &Browser, url: &str) {
     *MAIN_URL.lock().unwrap() = url.to_string();
     let before = main_mode();
     MAIN_MODE.store(mode as u8, Ordering::Relaxed);
+    modules::online::set_on_site(mode == Mode::Site && !is_picker(url));
     match (before, mode) {
         (Mode::Krunker, Mode::Site) => {
             leave_krunker(browser);
