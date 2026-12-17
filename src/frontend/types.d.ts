@@ -30,6 +30,7 @@ declare module "site-settings" {
         defaultValue?: string | number | boolean;
         description?: string;
         needsRestart?: boolean;
+        liveWhenOn?: boolean;
         hostFeature?: string;
         site?: string;
         platforms?: string[];

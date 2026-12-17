@@ -812,11 +812,13 @@
     "disableOnlineFeatures": {
         "name": "Disable Kute Online Features",
         "id": "disableOnlineFeatures",
-        "description": "Nothing is sent to or received from kute.lol. Turns off all Kute badges (yours too) and clan colors",
+        "sites": true,
+        "description": "Nothing is sent to or received from kute.lol: no online count, no Kute badges (yours too), no clan colors",
         "type": "checkbox",
         "category": "About",
         "defaultValue": false,
-        "needsRestart": true
+        "needsRestart": true,
+        "liveWhenOn": true
     },
     "checkUpdates": {
         "name": "Check For Updates",

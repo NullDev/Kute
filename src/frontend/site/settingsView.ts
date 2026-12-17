@@ -49,7 +49,7 @@ export class SettingsView {
     set(option: Option, value: string | number | boolean): void{
         this.info.settings.data[option.id] = value;
         this.bridge.postMessage(`set-config, ${option.id}, ${value}`);
-        if (option.needsRestart) this.restartNeeded();
+        if (option.needsRestart && !(option.liveWhenOn && value === true)) this.restartNeeded();
     }
 
     control(option: Option): HTMLElement | null{

@@ -533,22 +533,27 @@ pub fn store(setting: &str, value: &Value) {
 struct Shared {
     all: HashMap<String, String>,
     restart_only: Vec<String>,
+    live_when_on: Vec<String>,
 }
 
 static SHARED: LazyLock<Shared> = LazyLock::new(|| {
     let settings: Map<String, Value> = serde_json::from_str(include_str!("../cSettings.json")).unwrap_or_default();
     let shared = |info: &&Value| info["sites"].as_bool() == Some(true);
+    let marked = |mark: &str| -> Vec<String> {
+        settings
+            .iter()
+            .filter(|(_, info)| shared(info) && info[mark].as_bool() == Some(true))
+            .map(|(id, _)| id.clone())
+            .collect()
+    };
     Shared {
         all: settings
             .iter()
             .filter(|(_, info)| shared(info))
             .map(|(id, info)| (id.clone(), info["name"].as_str().unwrap_or(id).to_string()))
             .collect(),
-        restart_only: settings
-            .iter()
-            .filter(|(_, info)| shared(info) && info["needsRestart"].as_bool() == Some(true))
-            .map(|(id, _)| id.clone())
-            .collect(),
+        restart_only: marked("needsRestart"),
+        live_when_on: marked("liveWhenOn"),
     }
 });
 
@@ -563,8 +568,18 @@ pub fn remember_start() {
     AT_START.get_or_init(restart_only_values);
 }
 
+fn needs_restart(setting: &str, on: bool) -> bool {
+    let listed = |ids: &[String]| ids.iter().any(|id| id == setting);
+    listed(&SHARED.restart_only) && !(on && listed(&SHARED.live_when_on))
+}
+
 fn restart_pending() -> bool {
-    AT_START.get().is_some_and(|at_start| *at_start != restart_only_values())
+    let Some(at_start) = AT_START.get() else { return false };
+    SHARED
+        .restart_only
+        .iter()
+        .zip(at_start.iter().zip(restart_only_values()))
+        .any(|(id, (before, now))| *before != now && needs_restart(id, now == Some(Value::Bool(true))))
 }
 
 fn send_info(browser: &Browser, context: i32) {
@@ -617,7 +632,7 @@ fn handle_message(browser: &Browser, context: i32, message: &str) {
         ["set-config", setting, value] => {
             if let Some(name) = SHARED.all.get(*setting) {
                 handlers::apply_setting(browser, setting, value);
-                modules::protox::setting_changed(browser, setting, name, value, SHARED.restart_only.iter().any(|id| id == setting));
+                modules::protox::setting_changed(browser, setting, name, value, needs_restart(setting, *value == "true"));
             }
         }
         ["playing"] => modules::protox::playing(browser),
@@ -718,6 +733,10 @@ mod tests {
             assert!(!SHARED.all.contains_key(krunker_only), "{krunker_only}");
         }
         assert!(SHARED.restart_only.iter().all(|id| SHARED.all.contains_key(id)));
+        assert!(needs_restart("hardFlip", true));
+        assert!(!needs_restart("gameFpsLimit", false));
+        assert!(!needs_restart("disableOnlineFeatures", true));
+        assert!(needs_restart("disableOnlineFeatures", false));
     }
 
     #[test]
