@@ -346,7 +346,7 @@ pub fn show_icon(browser_id: i32, host: &str, image: String) {
 pub fn icon_pages() -> Vec<(String, String)> {
     let mut seen = HashSet::new();
     std::iter::once(constants::KRUNKER_URL.to_string())
-        .chain(OFFICIAL.iter().map(|site| site.url.clone()))
+        .chain(PRESETS.iter().map(|site| site.url.clone()))
         .chain(saved_sites().into_iter().map(|site| site.url))
         .filter_map(|url| {
             let host = host_of(&url)?.to_ascii_lowercase();
@@ -393,7 +393,7 @@ pub fn picker_page(url: &str) -> Option<Vec<u8>> {
         return None;
     }
     let links: String = std::iter::once((constants::KRUNKER_URL, "Krunker"))
-        .chain(OFFICIAL.iter().map(|site| (site.url.as_str(), site.name.as_str())))
+        .chain(PRESETS.iter().map(|site| (site.url.as_str(), site.name.as_str())))
         .map(|(url, name)| format!("<a href=\"{url}\">{name}</a>"))
         .collect();
     Some(PICKER_PAGE.replace("{{links}}", &links).into_bytes())
@@ -451,7 +451,14 @@ struct Site {
     name: String,
 }
 
-static OFFICIAL: LazyLock<Vec<Site>> = LazyLock::new(|| clean_sites(&serde_json::from_str(include_str!("../officialSites.json")).unwrap_or_default()));
+static OFFICIAL_JSON: LazyLock<Value> = LazyLock::new(|| serde_json::from_str(include_str!("../officialSites.json")).unwrap_or_default());
+
+static OFFICIAL: LazyLock<Vec<Site>> = LazyLock::new(|| clean_sites(&OFFICIAL_JSON));
+
+static PRESETS: LazyLock<Vec<Site>> = LazyLock::new(|| {
+    let listed = OFFICIAL_JSON.as_array().into_iter().flatten();
+    clean_sites(&listed.filter(|site| site["preset"] == true).cloned().collect())
+});
 
 fn official(url: &str) -> bool {
     url.starts_with("https://") && OFFICIAL.iter().any(|site| host_of(&site.url) == host_of(url))
@@ -461,9 +468,9 @@ fn official_link<'a>(mut args: impl Iterator<Item = &'a str>) -> Option<&'a str>
     args.find(|arg| valid_url(arg) && official(arg))
 }
 
-fn with_presets(sites: &mut Vec<Site>, offered: &mut Vec<String>) -> bool {
+fn with_presets(presets: &[Site], sites: &mut Vec<Site>, offered: &mut Vec<String>) -> bool {
     let known = offered.len();
-    for preset in OFFICIAL.iter() {
+    for preset in presets {
         let Some(host) = host_of(&preset.url) else { continue };
         if offered.iter().any(|seen| seen == host) {
             continue;
@@ -486,7 +493,7 @@ pub fn seed_presets() {
     let mut config = crate::CONFIG.lock().unwrap();
     let mut sites = clean_sites(&config.get::<Value>("sites").unwrap_or_default());
     let mut offered: Vec<String> = config.get("sitePresets").unwrap_or_default();
-    if !with_presets(&mut sites, &mut offered) {
+    if !with_presets(&PRESETS, &mut sites, &mut offered) {
         return;
     }
     config.set("sites", sites_json(&sites));
@@ -815,27 +822,33 @@ mod tests {
         assert!(!is_picker("about:blank"));
         let page = String::from_utf8(picker_page(PICKER_URL).unwrap()).unwrap();
         assert!(page.is_ascii());
-        assert!(page.contains("<a href=\"https://krunker.io\">Krunker</a><a href=\"https://protox.io/\">Protox</a>"));
+        assert!(page.contains("<body><a href=\"https://krunker.io\">Krunker</a></body>"));
         assert!(picker_page("https://kute.invalid/favicon.ico").is_none());
         assert!(picker_page("https://protox.io/").is_none());
+    }
+
+    #[test]
+    fn protox_is_supported_but_not_preset() {
+        assert!(official("https://protox.io/"));
+        assert!(PRESETS.iter().all(|site| host_of(&site.url) != Some("protox.io")));
     }
 
     #[test]
     fn presets_are_offered_once() {
         let mut sites = clean_sites(&json!([{ "url": "https://venge.io/", "name": "Venge" }]));
         let mut offered = Vec::new();
-        assert!(with_presets(&mut sites, &mut offered));
+        assert!(with_presets(&OFFICIAL, &mut sites, &mut offered));
         let urls: Vec<&str> = sites.iter().map(|site| site.url.as_str()).collect();
         assert_eq!(urls, ["https://venge.io/", "https://protox.io/"]);
         assert_eq!(offered, ["protox.io"]);
 
         sites.retain(|site| site.url != "https://protox.io/");
-        assert!(!with_presets(&mut sites, &mut offered));
+        assert!(!with_presets(&OFFICIAL, &mut sites, &mut offered));
         assert_eq!(sites.len(), 1);
 
         let mut own = clean_sites(&json!([{ "url": "https://protox.io/play", "name": "mine" }]));
         let mut fresh = Vec::new();
-        assert!(with_presets(&mut own, &mut fresh));
+        assert!(with_presets(&OFFICIAL, &mut own, &mut fresh));
         assert_eq!(own.len(), 1);
         assert_eq!(own[0].name, "mine");
     }

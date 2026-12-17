@@ -1,6 +1,7 @@
 [
     {
         "name": "Protox",
-        "url": "https://protox.io/"
+        "url": "https://protox.io/",
+        "preset": false
     }
 ]
