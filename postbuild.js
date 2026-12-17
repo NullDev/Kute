@@ -5,21 +5,20 @@ const args = process.argv.slice(2);
 const buildType = args[0];
 
 const DISTRIBUTION_SEARCH_DEPTH = 6;
+const LFS_POINTER_MAX_BYTES = 1024;
 
 const targetDir = path.join(process.cwd(), "target", buildType);
 const targetResourcesDir = path.join(targetDir, "resources");
 const distDir = path.join(targetDir, "dist");
 
 const linux = process.platform === "linux";
+const patchedCefDir = path.join(process.cwd(), "resources", linux ? "cef-linux" : "cef");
 
 const windowsRuntimeFiles = [
     "libcef.dll",
     "chrome_elf.dll",
     "d3dcompiler_47.dll",
     "dxcompiler.dll",
-    "dxil.dll",
-    "libEGL.dll",
-    "libGLESv2.dll",
     "vk_swiftshader.dll",
     "vk_swiftshader_icd.json",
     "vulkan-1.dll",
@@ -32,8 +31,6 @@ const windowsRuntimeFiles = [
 
 const linuxRuntimeFiles = [
     "libcef.so",
-    "libEGL.so",
-    "libGLESv2.so",
     "libvk_swiftshader.so",
     "libvulkan.so.1",
     "vk_swiftshader_icd.json",
@@ -74,6 +71,25 @@ function copyDirAll(source, destination){
         if (entry.isDirectory()) copyDirAll(sourcePath, destPath);
         else fs.copyFileSync(sourcePath, destPath);
     }
+}
+
+/**
+ * @param {string} source
+ * @param {string} destination
+ * @return {boolean}
+ */
+function sameContent(source, destination){
+    if (!fs.existsSync(source) || !fs.existsSync(destination)) return false;
+    return fs.readFileSync(source).equals(fs.readFileSync(destination));
+}
+
+/**
+ * @param {string} file
+ * @return {boolean} false for a git lfs pointer too
+ */
+function isPatched(file){
+    const source = path.join(patchedCefDir, file);
+    return fs.existsSync(source) && fs.statSync(source).size >= LFS_POINTER_MAX_BYTES;
 }
 
 /**
@@ -119,12 +135,13 @@ try {
 
     const cefDistribution = findCefDistribution();
     if (cefDistribution){
-        for (const file of cefRuntimeFiles){
+        const locales = fs.readdirSync(path.join(cefDistribution, "locales")).map((file) => path.join("locales", file));
+        for (const file of [...cefRuntimeFiles, ...locales]){
+            if (isPatched(file)) continue;
+            const source = path.join(cefDistribution, file);
             const destination = path.join(targetDir, file);
-            if (!fs.existsSync(destination)) copyIfExists(path.join(cefDistribution, file), destination);
+            if (!sameContent(source, destination)) copyIfExists(source, destination);
         }
-        const locales = path.join(targetDir, "locales");
-        if (!fs.existsSync(locales)) copyDirAll(path.join(cefDistribution, "locales"), locales);
     }
     else console.warn("No CEF distribution for the cef-dll-sys version in Cargo.lock found in the build dir.");
 
@@ -140,11 +157,10 @@ try {
         console.warn("OBS plugin was not built; skipping bundled plugin copy.");
     }
 
-    const patchedCefDir = path.join(process.cwd(), "resources", linux ? "cef-linux" : "cef");
     if (fs.existsSync(patchedCefDir)){
         for (const file of fs.readdirSync(patchedCefDir)){
             const source = path.join(patchedCefDir, file);
-            if (fs.statSync(source).size < 1024){
+            if (!isPatched(file)){
                 console.warn(`${file} in resources/cef is a git lfs pointer, run "git lfs pull". Keeping the stock file.`);
                 continue;
             }
