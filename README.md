@@ -135,15 +135,15 @@ Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before
 
 ## :octocat: Credits
 
-- [slavcp/glorp](https://github.com/slavcp/glorp) - base
-- [6ct/client-pp](https://github.com/6ct/clientpp) - flags
+- [slavcp/glorp](https://github.com/slavcp/glorp) - base (not much original code remains)
+- [6ct/client-pp](https://github.com/6ct/clientpp) - some flags
 - [KraXen72/crankshaft](https://github.com/KraXen72/crankshaft) - menu timer css
-- [idkr-client/idkr](https://github.com/idkr-client/idkr) - tweaks
-- [bigjakk/Electron-Websocket-Fix](https://github.com/bigjakk/Electron-Websocket-Fix) - aim-freeze fix
-- [bigjakk/Krunker-Civilian-Client](https://github.com/bigjakk/Krunker-Civilian-Client) - matchmaker, nuke counter, custom sky and keystrokes ideas
-- [Alx8g/wok-client](https://github.com/Alx8g/wok-client) - motion blur idea
-- [PC7 Client](https://github.com/PC7-Client/PC7-Client) - ideas (badges, QoL, etc.) 
-- [Water Client](https://github.com/ghostypostie/Water) - ideas (direct mod downloads)
-- [krunkerresourcehub/krh-client](https://github.com/krunkerresourcehub/krh-client) - ideas (Quick Alt-Login, Safe Mode)
+- [idkr-client/idkr](https://github.com/idkr-client/idkr) - tweaks (I maintained this client)
+- [bigjakk/Electron-Websocket-Fix](https://github.com/bigjakk/Electron-Websocket-Fix) - aim-freeze fix (initial version only, heavily adapted)
+- [bigjakk/Krunker-Civilian-Client](https://github.com/bigjakk/Krunker-Civilian-Client) - ideas: matchmaker, nuke counter, custom sky and keystrokes
+- [Alx8g/wok-client](https://github.com/Alx8g/wok-client) - ideas: motion blur 
+- [PC7 Client](https://github.com/PC7-Client/PC7-Client) - ideas: badges, QoL, etc. 
+- [Water Client](https://github.com/ghostypostie/Water) - ideas: direct mod downloads
+- [krunkerresourcehub/krh-client](https://github.com/krunkerresourcehub/krh-client) - ideas: Quick Alt-Login, Safe Mode
 
 <hr>
