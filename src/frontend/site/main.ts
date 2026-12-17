@@ -2,6 +2,7 @@ import css from "./site.css";
 import icon from "../components/badge.webp";
 import { drawIcon, h, on, shadowHost } from "./dom";
 import { GamesView } from "./gamesView";
+import { connectIcons } from "./icons";
 import { Sites, isKrunker } from "./model";
 import { GamePicker, PICKER_HOST } from "./picker";
 import { SettingsView, type SiteInfo } from "./settingsView";
@@ -277,7 +278,10 @@ function start(bridge: WebViewBridge): void{
         else resolve();
     });
     Promise.all([info, parsed])
-        .then(([data]) => (location.hostname === PICKER_HOST ? new GamePicker(bridge, data.settings.data) : new SiteMenu(bridge, data)))
+        .then(([data]) => {
+            connectIcons(bridge, data.hostFeatures);
+            return location.hostname === PICKER_HOST ? new GamePicker(bridge, data.settings.data) : new SiteMenu(bridge, data);
+        })
         .catch(() => {});
 }
 

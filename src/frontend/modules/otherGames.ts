@@ -3,6 +3,7 @@ import { dressHeaderItem } from "../headerItem";
 import css from "../site/site.css";
 import { h, on, shadowHost } from "../site/dom";
 import { GamesView } from "../site/gamesView";
+import { connectIcons, disconnectIcons } from "../site/icons";
 import { Sites } from "../site/model";
 
 const HOST_ID = "kuteOtherGames";
@@ -50,9 +51,11 @@ class OtherGames {
         const escape = new AbortController();
         const close = (): void => {
             escape.abort();
+            disconnectIcons();
             host.remove();
         };
 
+        connectIcons(window.chrome.webview, kute.hostFeatures);
         const sites = new Sites(window.chrome.webview, kute.settings.data);
         const games = new GamesView(sites, location.href, close);
         const panel = h("div", { className: "panel" },

@@ -3,7 +3,7 @@ import pickerCss from "./picker.css";
 import logo from "../components/logo.webp";
 import official from "../../officialSites.json";
 import { drawIcon, h, shadowHost } from "./dom";
-import { avatar } from "./gamesView";
+import { avatar, requestIcons } from "./icons";
 import { KRUNKER_URL, Sites, cleanUrl, hostOf, isKrunker, nameFor } from "./model";
 
 export const PICKER_HOST = "kute.invalid";
@@ -21,6 +21,7 @@ export class GamePicker {
         root.append(h("div", { className: "center" }, mark, this.stage));
         document.body.replaceChildren(host);
         this.choose();
+        requestIcons(this.stage);
     }
 
     start(name: string, start: string, url: string): void{
