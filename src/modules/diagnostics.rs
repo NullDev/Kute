@@ -251,7 +251,7 @@ fn kute_section() -> Value {
         "launchArgs": *crate::LAUNCH_ARGS.lock().unwrap(),
         "hostFeatures": bridge::host_features(),
         "restartOnly": running,
-        "frameLimiter": if app::feature_enabled("KuteFrameLimiter") { "viz" } else { "hook" },
+        "frameLimiter": app::frame_limiter(),
     })
 }
 

@@ -67,7 +67,7 @@ function verifyHostLimiter(targetFps: number, timestamp: number): void{
 }
 
 function recheckHostLimiter(): void{
-    if (!busyWait || !settingsData?.hardFlip) return;
+    if (!busyWait || !settingsData?.hardFlip || kute.frameLimiter === "page") return;
     busyWait = false;
     framesInWindow = 0;
     windowsOverTarget = 0;
@@ -119,7 +119,7 @@ function requestFrame(callback: FrameRequestCallback): number{
     return nativeRAF(function(timestamp){
         if (targetFps !== lastTarget){
             lastTarget = targetFps;
-            busyWait = false;
+            busyWait = kute.frameLimiter === "page";
             framesInWindow = 0;
             windowsOverTarget = 0;
             windowStart = -1;
