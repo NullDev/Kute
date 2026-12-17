@@ -143,8 +143,7 @@ pub fn send_info(frame: &Frame) {
 
     info_map.insert("running".to_string(), running());
 
-    let limiter = if crate::app::feature_enabled("KuteFrameLimiter") { "viz" } else { "hook" };
-    info_map.insert("frameLimiter".to_string(), serde_json::Value::String(limiter.to_string()));
+    info_map.insert("frameLimiter".to_string(), serde_json::Value::String(crate::app::frame_limiter().to_string()));
 
     if crate::modules::dev::has_token() {
         info_map.insert("dev".to_string(), serde_json::Value::Bool(true));

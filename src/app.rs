@@ -259,6 +259,7 @@ pub fn render_stats() -> Option<(u64, u64)> {
 }
 
 static FLAGS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static PACING_BLOCKED: AtomicBool = AtomicBool::new(false);
 
 fn angle_backend_switch(option: &str) -> Option<&'static str> {
     match option {
@@ -435,6 +436,16 @@ pub fn feature_enabled(name: &str) -> bool {
             .any(|list| list.split(',').any(|feature| feature.split(':').next() == Some(name)))
     };
     listed("--enable-features=") && !listed("--disable-features=")
+}
+
+pub fn frame_limiter() -> &'static str {
+    if PACING_BLOCKED.load(Ordering::Relaxed) {
+        "page"
+    } else if feature_enabled("KuteFrameLimiter") {
+        "viz"
+    } else {
+        "hook"
+    }
 }
 
 pub fn prepare_profile() {
@@ -633,6 +644,7 @@ wrap_app! {
             #[cfg(target_os = "linux")]
             if utils::cef_to_string(&cmd.switch_value(Some(&CefString::from("ozone-platform")))) != "x11" {
                 merge_list_switch(cmd, "disable-features", "KuteFramePacing");
+                PACING_BLOCKED.store(true, Ordering::Relaxed);
             }
         }
     }
