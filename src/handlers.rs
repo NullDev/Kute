@@ -902,6 +902,7 @@ pub fn apply_setting(browser: &Browser, setting: &str, value: &str) {
 
     if setting == "disableOnlineFeatures" {
         modules::blocklist::set_online_off(value == "true");
+        modules::online::recheck();
     }
     if setting == "disableCats" {
         modules::blocklist::set_cats_off(value == "true");

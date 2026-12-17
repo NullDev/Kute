@@ -10,6 +10,7 @@ import { initDb } from "./db";
 import { loadPlayerStats } from "./util/playerStats";
 import { metaRoutes } from "./routes/meta";
 import { presenceRoutes } from "./routes/presence";
+import { onlineRoutes } from "./routes/online";
 import { config, meta } from "../config/config";
 import sheduleCrons from "./util/cron";
 import { envName, envWasSet, isDevelopment } from "./util/env";
@@ -56,7 +57,6 @@ const app = Fastify({
             req: (req) => ({ method: req.method, url: req.url }),
         },
     },
-    // nginx appends to X-Forwarded-For, trusting more than itself lets a client pick its own address
     trustProxy: "127.0.0.1",
 });
 
@@ -65,11 +65,9 @@ loadPlayerStats();
 sheduleCrons();
 
 app.register(cors, { origin: "*" });
-// public/kr gets embedded by krunker.io, helmet's default same-origin CORP would block it
 app.register(helmet, { crossOriginResourcePolicy: { policy: "cross-origin" } });
 app.register(websocket);
 
-// api only, one website visit alone loads 10+ files
 const globalLimit = createRateLimit("global", 10, 1000, "Rate limit exceeded. Max 10 requests per second.");
 app.addHook("onRequest", async(req, reply) => {
     if (req.url.startsWith("/api")) await globalLimit(req, reply);
@@ -83,6 +81,7 @@ app.register(fastifyStatic, {
 
 app.register(metaRoutes, { prefix: "/api" });
 app.register(presenceRoutes, { prefix: "/api" });
+app.register(onlineRoutes, { prefix: "/api" });
 
 const port = parseInt(config.server.port ?? "3030", 10);
 await app.listen({ port, host: "127.0.0.1" });

@@ -12,7 +12,6 @@ import { connectionClosed, connectionOpened, countFirstStart } from "../util/pla
 // =  All rights reserved  = //
 // ========================= //
 
-/** bun's ws layer ignores maxPayload, so size is checked by hand */
 const MAX_MESSAGE_BYTES = 512;
 const MAX_MESSAGES = 10;
 const MESSAGE_WINDOW_MS = 10 * 1000;
@@ -24,22 +23,7 @@ type Connection = { socket: WebSocket; alive: boolean };
 
 const connections = new Set<Connection>();
 const socketsPerSource = new Map<string, number>();
-/** source -> day it last counted a first start (one per source per day) */
-const firstStarts = new Map<string, string>();
 
-const today = (): string => new Date().toISOString().slice(0, 10);
-
-function mayCountFirstStart(source: string): boolean {
-    const day = today();
-    if (firstStarts.get(source) === day) return false;
-    for (const [key, value] of firstStarts){
-        if (value !== day) firstStarts.delete(key);
-    }
-    firstStarts.set(source, day);
-    return true;
-}
-
-// server pings, not the client
 setInterval(() => {
     for (const connection of connections){
         if (!connection.alive){
@@ -53,7 +37,6 @@ setInterval(() => {
 
 export async function presenceRoutes(app: FastifyInstance): Promise<void> {
     app.get("/ws", { websocket: true }, (socket: WebSocket, req) => {
-        // keeps non-game scripts out, not a security boundary (origin is easy to fake)
         if (!isDevelopment && !ORIGIN.test(req.headers.origin ?? "")){
             socket.close(1008);
             return;
@@ -76,7 +59,6 @@ export async function presenceRoutes(app: FastifyInstance): Promise<void> {
             hash: "",
             dev: null,
         };
-        // per-connection nonce so a recorded dev proof can't be replayed
         const nonce = randomBytes(16).toString("hex");
         member.send(JSON.stringify({ t: "hello", nonce }));
         let counted = false;
@@ -106,9 +88,8 @@ export async function presenceRoutes(app: FastifyInstance): Promise<void> {
             if (typeof message !== "object" || message === null) return;
 
             if (message.t === "hi"){
-                if (message.first === true && !counted && mayCountFirstStart(source)){
+                if (message.first === true && !counted && countFirstStart(source)){
                     counted = true;
-                    countFirstStart();
                     member.send("{\"t\":\"counted\"}");
                 }
             }
