@@ -44,7 +44,7 @@ export class GamePicker {
             h("p", null, "Kute will start with this game. You can change that later."),
             h("div", { className: "cards" },
                 this.card("Krunker", "krunker.io", "krunker.io", () => this.start("Krunker", "", KRUNKER_URL)),
-                ...official.map(({ name, url }) => this.card(name, hostOf(url), hostOf(url), () => this.start(name, url, url))),
+                ...official.filter((site) => site.preset).map(({ name, url }) => this.card(name, hostOf(url), hostOf(url), () => this.start(name, url, url))),
                 this.card("Other", "any browser game", "other", () => this.other()),
             ),
         );
