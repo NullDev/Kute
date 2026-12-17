@@ -41,10 +41,10 @@ The first build downloads the official CEF distribution (about 900 MB) and compi
 
 ## Do I have to build CEF?
 
-**No.** The build downloads the official CEF 151 runtime on its own, and the patched `libcef.dll` comes out of Git LFS and is copied over the stock one by `postbuild.js`. Nothing to compile, nothing to configure.
+**No.** The build downloads the official CEF 158 runtime on its own, and the patched `libcef.dll` (with its `v8_context_snapshot.bin`) comes out of Git LFS and is copied over the stock one by `postbuild.js`. Nothing to compile, nothing to configure.
 
-- Cloned without Git LFS? The build notices the placeholder file, warns, and keeps the stock DLL. The client works, it just lacks the two fixes (aim freeze, GPU bottleneck stutter). `git lfs pull` fixes that.
-- Building CEF yourself is only needed to change the patches or to move to a new CEF version. That is a full Chromium build: around 100 GB of disk and several hours. The two patches in [`patches/`](/patches) are small plain diffs against `chromium/src`, the README there says which version they apply to.
+- Cloned without Git LFS? The build notices the placeholder file, warns, and keeps the stock DLL. The client works, it just lacks our patches (aim freeze, GPU bottleneck stutter, FPS limiter and more). `git lfs pull` fixes that.
+- Building CEF yourself is only needed to change the patches or to move to a new CEF version. That is a full Chromium build: around 100 GB of disk and several hours. The patches in [`patches/`](/patches) are small plain diffs against `chromium/src`, the README there says which version they apply to.
 - When the `cef` crate version changes, the DLL has to be rebuilt for that version first (or deleted, which falls back to stock). A mismatched DLL crashes on start.
 
 ## Server

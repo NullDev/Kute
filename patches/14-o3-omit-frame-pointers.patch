@@ -1,8 +1,8 @@
 diff --git a/build/config/compiler/BUILD.gn b/build/config/compiler/BUILD.gn
-index 7df3e18c4c..6fcf95a997 100644
+index c267546ebd..65f1c5b222 100644
 --- a/build/config/compiler/BUILD.gn
 +++ b/build/config/compiler/BUILD.gn
-@@ -2440,7 +2440,7 @@ config("no_incompatible_pointer_warnings") {
+@@ -2535,7 +2535,7 @@ config("no_incompatible_pointer_warnings") {
  # IMPORTANT: On Windows "/O1" and "/O2" must go before the common flags.
  if (is_win) {
    common_optimize_on_cflags = [
@@ -11,7 +11,7 @@ index 7df3e18c4c..6fcf95a997 100644
      "/Zc:inline",  # Remove unreferenced COMDAT (faster links).
    ]
    if (!is_asan) {
-@@ -2577,7 +2577,7 @@ config("optimize") {
+@@ -2672,7 +2672,7 @@ config("optimize") {
      # consistency with the other platforms.
      cflags = [
                 "/O2",

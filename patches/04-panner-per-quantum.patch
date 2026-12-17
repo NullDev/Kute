@@ -1,5 +1,5 @@
 diff --git a/third_party/blink/renderer/modules/webaudio/panner_handler.cc b/third_party/blink/renderer/modules/webaudio/panner_handler.cc
-index 866571a823..f9c4a5278d 100644
+index 1c46560af7..75ae2bd692 100644
 --- a/third_party/blink/renderer/modules/webaudio/panner_handler.cc
 +++ b/third_party/blink/renderer/modules/webaudio/panner_handler.cc
 @@ -7,6 +7,8 @@
@@ -9,9 +9,9 @@ index 866571a823..f9c4a5278d 100644
 +#include "base/feature_list.h"
 +#include "base/metrics/field_trial_params.h"
  #include "base/metrics/histogram_functions.h"
+ #include "base/numerics/angle_conversions.h"
  #include "base/synchronization/lock.h"
- #include "third_party/blink/renderer/modules/webaudio/audio_listener.h"
-@@ -28,6 +30,22 @@ namespace {
+@@ -29,6 +31,22 @@ namespace {
  constexpr unsigned kMinimumOutputChannels = 1;
  constexpr unsigned kMaximumOutputChannels = 2;
  
@@ -31,10 +31,10 @@ index 866571a823..f9c4a5278d 100644
 +// (3 quanta of 128 frames at 48 kHz is every 8 ms) keeps that cost down. 1 re-pans in every quantum.
 +constexpr base::FeatureParam<int> kKuteAudioPannerQuanta{&kKuteAudioPannerPerQuantum, "quanta", 3};
 +
- void FixNANs(double& x) {
-   if (!std::isfinite(x)) {
-     x = 0.0;
-@@ -192,7 +210,8 @@ void PannerHandler::Process(uint32_t frames_to_process) {
+ double EnsureFinite(double x) {
+   return std::isfinite(x) ? x : 0.0;
+ }
+@@ -196,7 +214,8 @@ void PannerHandler::Process(uint32_t frames_to_process) {
        listener_handler_->WaitForHRTFDatabaseLoaderThreadCompletion();
      }
  
@@ -44,28 +44,38 @@ index 866571a823..f9c4a5278d 100644
           listener_handler_->HasSampleAccurateValues()) &&
          (IsAudioRate() || listener_handler_->IsAudioRate())) {
        // It's tempting to skip sample-accurate processing if
-@@ -641,6 +660,16 @@ void PannerHandler::AzimuthElevation(double* out_azimuth,
-   // Calculate new azimuth and elevation if the panner or the listener changed
-   // position or orientation in any way.
-   if (IsAzimuthElevationDirty() || listener_handler_->IsListenerDirty()) {
-+    // Kute: hold the last angles until enough quanta passed, see kKuteAudioPannerQuanta. The panner stays dirty, so
-+    // the move is applied at the next allowed quantum instead of being dropped
-+    if (base::FeatureList::IsEnabled(kKuteAudioPannerPerQuantum) &&
-+        ++kute_quanta_since_pan_ <
-+            static_cast<unsigned>(std::max(1, kKuteAudioPannerQuanta.Get()))) {
-+      *out_azimuth = cached_azimuth_;
-+      *out_elevation = cached_elevation_;
-+      return;
-+    }
-+    kute_quanta_since_pan_ = 0;
-     CalculateAzimuthElevation(
-         &cached_azimuth_, &cached_elevation_, GetPosition(),
-         listener_handler_->GetPosition(),
+@@ -216,12 +235,20 @@ void PannerHandler::Process(uint32_t frames_to_process) {
+       // Calculate new azimuth and elevation if the panner or the listener
+       // changed position or orientation in any way.
+       if (is_azimuth_elevation_dirty_ || listener_handler_->IsListenerDirty()) {
+-        CalculateAzimuthElevation(&cached_azimuth_, &cached_elevation_,
+-                                  GetPosition(),
+-                                  listener_handler_->GetPosition(),
+-                                  listener_handler_->GetOrientation(),
+-                                  listener_handler_->GetUpVector());
+-        is_azimuth_elevation_dirty_ = false;
++        // Kute: hold the last angles until enough quanta passed, see kKuteAudioPannerQuanta. The panner stays dirty,
++        // so the move is applied at the next allowed quantum instead of being dropped
++        if (!base::FeatureList::IsEnabled(kKuteAudioPannerPerQuantum) ||
++            ++kute_quanta_since_pan_ >=
++                static_cast<unsigned>(
++                    std::max(1, kKuteAudioPannerQuanta.Get()))) {
++          kute_quanta_since_pan_ = 0;
++          CalculateAzimuthElevation(&cached_azimuth_, &cached_elevation_,
++                                    GetPosition(),
++                                    listener_handler_->GetPosition(),
++                                    listener_handler_->GetOrientation(),
++                                    listener_handler_->GetUpVector());
++          is_azimuth_elevation_dirty_ = false;
++        }
+       }
+ 
+       panner_->Pan(cached_azimuth_, cached_elevation_, source.get(),
 diff --git a/third_party/blink/renderer/modules/webaudio/panner_handler.h b/third_party/blink/renderer/modules/webaudio/panner_handler.h
-index 1a182300e4..b7affce1d1 100644
+index d0a4747a38..db1c85587c 100644
 --- a/third_party/blink/renderer/modules/webaudio/panner_handler.h
 +++ b/third_party/blink/renderer/modules/webaudio/panner_handler.h
-@@ -142,6 +142,8 @@ class PannerHandler final : public AudioHandler {
+@@ -144,6 +144,8 @@ class PannerHandler final : public AudioHandler {
    double cached_azimuth_ = 0;
    double cached_elevation_ = 0;
    bool is_azimuth_elevation_dirty_ = true;

@@ -106,6 +106,8 @@ pub fn host_features() -> serde_json::Value {
         "left-click-f20",
         "bundle-updates-toggle",
         "js-flags",
+        "keyed-load-cache",
+        "cef-patches-2",
         "sites",
         "protox"
     ])

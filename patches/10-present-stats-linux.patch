@@ -1,8 +1,8 @@
 diff --git a/components/viz/service/BUILD.gn b/components/viz/service/BUILD.gn
-index 3e9bec8ca0..24afabd7f6 100644
+index 6ace14c139..87ad70509c 100644
 --- a/components/viz/service/BUILD.gn
 +++ b/components/viz/service/BUILD.gn
-@@ -89,6 +89,8 @@ viz_component("service") {
+@@ -83,6 +83,8 @@ viz_component("service") {
      "display/display_resource_provider_software.h",
      "display/display_scheduler.cc",
      "display/display_scheduler.h",
@@ -12,7 +12,7 @@ index 3e9bec8ca0..24afabd7f6 100644
      "display/display_scheduler_base.h",
      "display/display_utils.cc",
 diff --git a/components/viz/service/display/display.cc b/components/viz/service/display/display.cc
-index 2aa82e4143..80acf2863c 100644
+index be3f1de426..9d4cdd620f 100644
 --- a/components/viz/service/display/display.cc
 +++ b/components/viz/service/display/display.cc
 @@ -56,6 +56,7 @@
@@ -31,7 +31,7 @@ index 2aa82e4143..80acf2863c 100644
  #if DCHECK_IS_ON()
    allow_schedule_gpu_task_during_destruction_.reset(
        new gpu::ScopedAllowScheduleGpuTask);
-@@ -1127,7 +1129,11 @@ bool Display::DrawAndSwap(const DrawAndSwapParams& params) {
+@@ -1146,7 +1148,11 @@ bool Display::DrawAndSwap(const DrawAndSwapParams& params) {
  
      RecordFrameTypes(has_interactive_frame, has_animated_frame);
  

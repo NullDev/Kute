@@ -289,7 +289,7 @@ pub fn load_flags() {
     if config("wideInlineCaches", true) {
         flags.insert(0, format!("--js-flags={}", crate::constants::WIDE_INLINE_CACHES));
     }
-    if cfg!(windows) && config("keyedLoadStubCache", true) {
+    if config("keyedLoadStubCache", true) {
         flags.insert(0, format!("--js-flags={}", crate::constants::KEYED_LOAD_STUB_CACHE));
     }
     if let Some(bench) = modules::bench::config() {
@@ -439,7 +439,8 @@ pub fn feature_enabled(name: &str) -> bool {
 
 pub fn prepare_profile() {
     let profile_dir = cache_dir().join("Default");
-    if let Ok(entries) = fs::read_dir(profile_dir.join("Sessions")) {
+    for sessions in ["Sessions", "Sessions_Encrypted"] {
+        let Ok(entries) = fs::read_dir(profile_dir.join(sessions)) else { continue };
         for entry in entries.flatten() {
             fs::remove_file(entry.path()).ok();
         }
@@ -622,6 +623,7 @@ wrap_app! {
             cmd.append_switch(Some(&CefString::from("disable-pinch")));
             cmd.append_switch(Some(&CefString::from("no-startup-window")));
             cmd.append_switch(Some(&CefString::from("hide-crash-restore-bubble")));
+            merge_list_switch(cmd, "disable-features", "UseActionsForBrowserCommands");
             #[cfg(target_os = "linux")]
             cmd.append_switch(Some(&CefString::from("no-first-run")));
             #[cfg(target_os = "linux")]

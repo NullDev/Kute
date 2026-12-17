@@ -1,8 +1,8 @@
 diff --git a/net/http/http_cache_transaction.cc b/net/http/http_cache_transaction.cc
-index a23b427a54..1df8fae429 100644
+index ffbae11797..0d438b1f47 100644
 --- a/net/http/http_cache_transaction.cc
 +++ b/net/http/http_cache_transaction.cc
-@@ -84,6 +84,41 @@ using CacheEntryStatus = HttpResponseInfo::CacheEntryStatus;
+@@ -85,6 +85,41 @@ using CacheEntryStatus = HttpResponseInfo::CacheEntryStatus;
  
  namespace {
  
@@ -44,7 +44,7 @@ index a23b427a54..1df8fae429 100644
  constexpr base::TimeDelta kStaleRevalidateTimeout = base::Seconds(60);
  
  // From http://tools.ietf.org/html/draft-ietf-httpbis-p6-cache-21#section-6
-@@ -2116,6 +2151,11 @@ int HttpCache::Transaction::DoSuccessfulSendRequest() {
+@@ -2127,6 +2162,11 @@ int HttpCache::Transaction::DoSuccessfulSendRequest() {
    }
  
    new_response_ = new_response;
