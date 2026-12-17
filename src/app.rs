@@ -439,7 +439,8 @@ pub fn feature_enabled(name: &str) -> bool {
 
 pub fn prepare_profile() {
     let profile_dir = cache_dir().join("Default");
-    if let Ok(entries) = fs::read_dir(profile_dir.join("Sessions")) {
+    for sessions in ["Sessions", "Sessions_Encrypted"] {
+        let Ok(entries) = fs::read_dir(profile_dir.join(sessions)) else { continue };
         for entry in entries.flatten() {
             fs::remove_file(entry.path()).ok();
         }
