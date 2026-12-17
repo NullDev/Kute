@@ -289,7 +289,7 @@ pub fn load_flags() {
     if config("wideInlineCaches", true) {
         flags.insert(0, format!("--js-flags={}", crate::constants::WIDE_INLINE_CACHES));
     }
-    if cfg!(windows) && config("keyedLoadStubCache", true) {
+    if config("keyedLoadStubCache", true) {
         flags.insert(0, format!("--js-flags={}", crate::constants::KEYED_LOAD_STUB_CACHE));
     }
     if let Some(bench) = modules::bench::config() {
