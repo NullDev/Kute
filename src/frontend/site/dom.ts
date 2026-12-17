@@ -1,5 +1,7 @@
 type Child = Node | string | null | undefined | false;
 
+const VECTOR_PX = 128;
+
 export function on(target: EventTarget, type: string, handler: (event: any) => void, options?: AddEventListenerOptions): void{
     target.addEventListener(type, (event) => {
         if (event.isTrusted) handler(event);
@@ -17,9 +19,25 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<s
     return element;
 }
 
+export async function decodeImage(dataUrl: string): Promise<ImageBitmap>{
+    const type = dataUrl.slice("data:".length, dataUrl.indexOf(";"));
+    if (type !== "image/svg+xml"){
+        const bytes = Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(",") + 1)), (char) => char.charCodeAt(0));
+        return createImageBitmap(new Blob([bytes], { type }));
+    }
+    const image = new Image();
+    image.src = dataUrl;
+    await image.decode();
+    const canvas = new OffscreenCanvas(VECTOR_PX, VECTOR_PX);
+    const scale = VECTOR_PX / Math.max(image.naturalWidth, image.naturalHeight, 1);
+    const width = (image.naturalWidth * scale) || VECTOR_PX;
+    const height = (image.naturalHeight * scale) || VECTOR_PX;
+    canvas.getContext("2d")?.drawImage(image, (VECTOR_PX - width) / 2, (VECTOR_PX - height) / 2, width, height);
+    return canvas.transferToImageBitmap();
+}
+
 export function drawIcon(canvas: HTMLCanvasElement, dataUrl: string): void{
-    const bytes = Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(",") + 1)), (char) => char.charCodeAt(0));
-    createImageBitmap(new Blob([bytes], { type: "image/webp" }))
+    decodeImage(dataUrl)
         .then((bitmap) => {
             canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
             bitmap.close();

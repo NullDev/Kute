@@ -320,6 +320,42 @@ fn reply(browser: &Browser, context: i32, value: &Value) {
     modules::devtools::evaluate_in(browser, &format!("globalThis.{RECEIVE}?.({value})"), context);
 }
 
+wrap_task! {
+    struct IconTask {
+        browser_id: i32,
+        message: Value,
+    }
+
+    impl Task {
+        fn execute(&self) {
+            let Some(browser) = window::browser_by_id(self.browser_id) else { return };
+            if main_mode() == Mode::Krunker {
+                bridge::post_json(&browser, &self.message.to_string());
+            } else if let Some(context) = INJECTION.with_borrow(|injection| injection.context) {
+                reply(&browser, context, &self.message);
+            }
+        }
+    }
+}
+
+pub fn show_icon(browser_id: i32, host: &str, image: String) {
+    let mut task = IconTask::new(browser_id, json!({ "siteIcon": { "host": host, "image": image } }));
+    post_task(ThreadId::UI, Some(&mut task));
+}
+
+pub fn icon_pages() -> Vec<(String, String)> {
+    let mut seen = HashSet::new();
+    std::iter::once(constants::KRUNKER_URL.to_string())
+        .chain(OFFICIAL.iter().map(|site| site.url.clone()))
+        .chain(saved_sites().into_iter().map(|site| site.url))
+        .filter_map(|url| {
+            let host = host_of(&url)?.to_ascii_lowercase();
+            let page = url.split(['?', '#']).next()?.to_string();
+            seen.insert(host.clone()).then_some((host, page))
+        })
+        .collect()
+}
+
 pub fn open(url: &str) {
     let url = url.trim();
     if valid_url(url) {
@@ -636,6 +672,7 @@ fn handle_message(browser: &Browser, context: i32, message: &str) {
             }
         }
         ["playing"] => modules::protox::playing(browser),
+        ["site-icons"] => modules::site_icons::request(browser.identifier()),
         ["restart"] => modules::lifecycle::restart(),
         ["close"] => window::close_all(),
         _ => {}

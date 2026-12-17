@@ -944,6 +944,12 @@ pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str
         modules::sites::open(url);
         return;
     }
+    if message_string == "site-icons" {
+        if is_krunker_frame(frame) {
+            modules::site_icons::request(browser.identifier());
+        }
+        return;
+    }
     if let Some(rest) = message_string.strip_prefix("icon-urls ") {
         if rest.len() <= 16 * 1024
             && let Ok(value) = serde_json::from_str::<serde_json::Value>(rest)

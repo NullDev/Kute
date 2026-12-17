@@ -3,6 +3,7 @@ import { dressHeaderItem } from "../headerItem";
 import css from "../site/site.css";
 import { h, on, shadowHost } from "../site/dom";
 import { GamesView } from "../site/gamesView";
+import { connectIcons, disconnectIcons } from "../site/icons";
 import { Sites } from "../site/model";
 
 const HOST_ID = "kuteOtherGames";
@@ -50,9 +51,11 @@ class OtherGames {
         const escape = new AbortController();
         const close = (): void => {
             escape.abort();
+            disconnectIcons();
             host.remove();
         };
 
+        connectIcons(window.chrome.webview, kute.hostFeatures);
         const sites = new Sites(window.chrome.webview, kute.settings.data);
         const games = new GamesView(sites, location.href, close);
         const panel = h("div", { className: "panel" },
@@ -61,7 +64,7 @@ class OtherGames {
                 h("button", { className: "close", title: "Close", onclick: close }, "×"),
             ),
             h("div", { className: "body" },
-                h("p", { className: "intro" }, "Kute works with other browser games too. Protox is supported officially, any other site can be added. The Kute button on that page brings you back."),
+                h("p", { className: "intro" }, "Kute works with other browser games too. You can add custom sites here. The Kute button on that page brings you back to Krunker."),
                 games.element,
             ),
         );

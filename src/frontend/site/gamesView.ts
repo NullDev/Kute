@@ -1,19 +1,6 @@
 import { h } from "./dom";
+import { avatar, requestIcons } from "./icons";
 import { KRUNKER_URL, Sites, cleanUrl, hostOf, isKrunker, nameFor, supported, type SavedSite } from "./model";
-
-const COLORS = ["#35e0e8", "#f5479b", "#5ce05a", "#ffd54f", "#b388ff", "#ff8a65", "#4fc3f7", "#aed581"];
-
-function colorFor(text: string): string{
-    let sum = 0;
-    for (const char of text) sum = (sum * 31 + char.charCodeAt(0)) % 9973;
-    return COLORS[sum % COLORS.length];
-}
-
-export function avatar(name: string, key: string): HTMLElement{
-    const element = h("span", { className: "avatar" }, (name.trim().charAt(0) || "?").toUpperCase());
-    element.style.background = colorFor(key);
-    return element;
-}
 
 export class GamesView {
     sites: Sites;
@@ -29,6 +16,7 @@ export class GamesView {
         this.here = here;
         this.close = close;
         this.render();
+        requestIcons(this.element);
     }
 
     visit(url: string): void{
@@ -89,8 +77,12 @@ export class GamesView {
         const save = (): void => {
             const cleaned = cleanUrl(url.value);
             this.problem = cleaned ? this.sites.change(site, cleaned, name.value) ?? "" : "That is not a web address";
-            if (this.problem) this.render();
-            else done();
+            if (this.problem){
+                this.render();
+                return;
+            }
+            done();
+            requestIcons(this.element);
         };
         const move = (by: number): void => {
             this.sites.move(site, by);
@@ -131,6 +123,7 @@ export class GamesView {
             onclick: () => {
                 this.problem = this.sites.add(address, nameFor(address)) ?? "";
                 this.render();
+                requestIcons(this.element);
             },
         }, `+ Add ${url.hostname} to my list`);
     }
@@ -150,6 +143,7 @@ export class GamesView {
             this.problem = this.sites.add(cleaned, nameFor(cleaned)) ?? "";
             if (!this.problem) this.draft = "";
             this.render();
+            requestIcons(this.element);
         };
         const open = (): void => {
             const cleaned = read();

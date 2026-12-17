@@ -68,7 +68,8 @@ pub fn host_features() -> serde_json::Value {
         "menu-fps-cap",
         "cef-patches-2",
         "sites",
-        "protox"
+        "protox",
+        "site-icons"
     ])
 }
 
@@ -109,7 +110,8 @@ pub fn host_features() -> serde_json::Value {
         "keyed-load-cache",
         "cef-patches-2",
         "sites",
-        "protox"
+        "protox",
+        "site-icons"
     ])
 }
 
