@@ -80,6 +80,7 @@ pub const DEFAULT_FLAGS: &str = r#"[
   "--disable-gpu-sandbox",
   "--ignore-gpu-blocklist",
   "--enable-gpu-rasterization",
+  "--disable-skia-graphite",
   "--enable-webgl-draft-extensions",
   "--enable-zero-copy",
   "--enable-unsafe-webgpu",
