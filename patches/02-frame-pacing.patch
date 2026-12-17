@@ -1,5 +1,5 @@
 diff --git a/cc/scheduler/scheduler_state_machine.cc b/cc/scheduler/scheduler_state_machine.cc
-index ce6e121c9b..43f86893e8 100644
+index 2be009d2a1..5fa0c40b52 100644
 --- a/cc/scheduler/scheduler_state_machine.cc
 +++ b/cc/scheduler/scheduler_state_machine.cc
 @@ -7,7 +7,9 @@
@@ -12,7 +12,7 @@ index ce6e121c9b..43f86893e8 100644
  #include "base/metrics/histogram_macros.h"
  #include "base/notreached.h"
  #include "base/rand_util.h"
-@@ -30,7 +32,40 @@ namespace cc {
+@@ -31,7 +33,40 @@ namespace cc {
  
  namespace {
  // Surfaces and CompositorTimingHistory don't support more than 1 pending swap.
@@ -54,7 +54,7 @@ index ce6e121c9b..43f86893e8 100644
  
  constexpr float kFrameThrottlingSlackFactor = 0.9;
  
-@@ -1507,8 +1542,8 @@ bool SchedulerStateMachine::IsDrawThrottled() const {
+@@ -1502,8 +1537,8 @@ bool SchedulerStateMachine::IsDrawThrottled() const {
    if (base::FeatureList::IsEnabled(features::kNoCompositorFrameAcks)) {
      return false;
    }
@@ -65,7 +65,7 @@ index ce6e121c9b..43f86893e8 100644
  }
  
  void SchedulerStateMachine::SetVisible(bool visible) {
-@@ -1577,7 +1612,7 @@ void SchedulerStateMachine::DidSubmitCompositorFrame() {
+@@ -1572,7 +1607,7 @@ void SchedulerStateMachine::DidSubmitCompositorFrame() {
      // We should remove or change this once VRR support is implemented for
      // Windows and other platforms potentially.
      if (!settings_.disable_frame_rate_limit) {

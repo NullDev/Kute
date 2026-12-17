@@ -1,6 +1,8 @@
+diff --git a/ui/views/win/hwnd_message_handler.cc b/ui/views/win/hwnd_message_handler.cc
+index beab964781..902d06dbb2 100644
 --- a/ui/views/win/hwnd_message_handler.cc
 +++ b/ui/views/win/hwnd_message_handler.cc
-@@ -90,6 +90,17 @@
+@@ -88,6 +88,17 @@
  namespace views {
  namespace {
  
@@ -18,7 +20,7 @@
  // MoveLoopMouseWatcher is used to determine if the user canceled or completed a
  // move. win32 doesn't appear to offer a way to determine the result of a move,
  // so we install hooks to determine if we got a mouse up and assume the move
-@@ -2448,6 +2459,40 @@
+@@ -2445,6 +2456,40 @@ LRESULT HWNDMessageHandler::OnInputEvent(UINT message,
  
    HRAWINPUT input_handle = reinterpret_cast<HRAWINPUT>(l_param);
  

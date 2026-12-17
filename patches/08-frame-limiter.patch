@@ -1,5 +1,5 @@
 diff --git a/components/viz/service/display/display_scheduler.cc b/components/viz/service/display/display_scheduler.cc
-index 442b92908d..0a966d1053 100644
+index d3a2bf969c..a5342fa274 100644
 --- a/components/viz/service/display/display_scheduler.cc
 +++ b/components/viz/service/display/display_scheduler.cc
 @@ -26,10 +26,83 @@
@@ -98,7 +98,7 @@ index 442b92908d..0a966d1053 100644
  }
  
  void DisplayScheduler::SetTickClockForTesting(  // IN-TEST
-@@ -806,6 +884,19 @@ void DisplayScheduler::DidSwapBuffers() {
+@@ -876,6 +954,19 @@ void DisplayScheduler::DidSwapBuffers() {
  }
  
  void DisplayScheduler::DidReceiveSwapBuffersAck() {
@@ -118,7 +118,7 @@ index 442b92908d..0a966d1053 100644
    uint32_t swap_id = next_swap_id_ - pending_swaps_;
    pending_swaps_--;
  
-@@ -818,6 +909,59 @@ void DisplayScheduler::DidReceiveSwapBuffersAck() {
+@@ -888,6 +979,59 @@ void DisplayScheduler::DidReceiveSwapBuffersAck() {
    ScheduleBeginFrameDeadline();
  }
  
@@ -179,10 +179,10 @@ index 442b92908d..0a966d1053 100644
    if (observing_begin_frame_source_) {
      OnBeginFrame(args);
 diff --git a/components/viz/service/display/display_scheduler.h b/components/viz/service/display/display_scheduler.h
-index ab50ccc1bf..b63ab8f75c 100644
+index 15c3c786ff..51b155dcb2 100644
 --- a/components/viz/service/display/display_scheduler.h
 +++ b/components/viz/service/display/display_scheduler.h
-@@ -209,6 +209,20 @@ class VIZ_SERVICE_EXPORT DisplayScheduler
+@@ -214,6 +214,20 @@ class VIZ_SERVICE_EXPORT DisplayScheduler
  
    FrameDeadlineDecider decider_;
  

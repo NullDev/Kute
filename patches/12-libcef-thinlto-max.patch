@@ -1,8 +1,8 @@
 diff --git a/cef/BUILD.gn b/cef/BUILD.gn
-index 3e7b547f5..bd12c5e4d 100644
+index 4d5ed330a..b0c647c80 100644
 --- a/cef/BUILD.gn
 +++ b/cef/BUILD.gn
-@@ -1949,6 +1949,10 @@ if (is_mac) {
+@@ -1989,6 +1989,10 @@ if (is_mac) {
        ":libcef_includes_config",
      ]
  

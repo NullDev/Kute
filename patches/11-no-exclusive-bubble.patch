@@ -1,7 +1,8 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index 27abeb767a..f987528bd1 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -413,6 +413,16 @@
+@@ -434,6 +434,16 @@ using web_modal::WebContentsModalDialogHost;
  
  namespace {
  
@@ -18,13 +19,11 @@ diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/v
  // The visible height of the shadow above the tabs. Clicks in this area are
  // treated as clicks to the frame, rather than clicks to the tab.
  const int kTabShadowSize = 2;
-@@ -758,7 +768,9 @@
- 
-     // Whether we should remove the bubble if it exists, or not show the bubble.
-     // TODO(jamescook): Figure out what to do with mouse-lock.
--    bool should_close_bubble = is_trusted_pinned;
-+    bool should_close_bubble =
-+        is_trusted_pinned ||
+@@ -788,6 +798,8 @@ class BrowserView::ExclusiveAccessContextImpl
+     // Trusted pinned mode does not allow to escape. So do not show the bubble.
+     should_close_bubble = !CanUserExitFullscreen();
+ #endif
++    should_close_bubble |=
 +        base::FeatureList::IsEnabled(kKuteNoExclusiveAccessBubble);
      if (!params.has_download) {
        // ...TYPE_NONE indicates deleting the bubble, except when used with
