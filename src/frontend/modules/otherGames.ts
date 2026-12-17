@@ -64,7 +64,7 @@ class OtherGames {
                 h("button", { className: "close", title: "Close", onclick: close }, "×"),
             ),
             h("div", { className: "body" },
-                h("p", { className: "intro" }, "Kute works with other browser games too. Protox is supported officially, any other site can be added. The Kute button on that page brings you back."),
+                h("p", { className: "intro" }, "Kute works with other browser games too. You can add custom sites here. The Kute button on that page brings you back to Krunker."),
                 games.element,
             ),
         );
