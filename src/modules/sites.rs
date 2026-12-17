@@ -375,13 +375,16 @@ pub fn new_install() -> bool {
 }
 
 pub fn ask_for_game() {
+    if PRESETS.is_empty() {
+        return;
+    }
     let mut config = crate::CONFIG.lock().unwrap();
     config.set(PICKER_SETTING, true);
     config.save();
 }
 
 fn picker_pending() -> bool {
-    utils::config(PICKER_SETTING, false)
+    !PRESETS.is_empty() && utils::config(PICKER_SETTING, false)
 }
 
 fn is_picker(url: &str) -> bool {
