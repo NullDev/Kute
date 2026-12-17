@@ -120,17 +120,20 @@ Same CEF branch, commit and Chromium version as above. Built in a WSL2 Ubuntu 24
 
 2. Checkout with the same `automate-git.py` call as on Windows (`--download-dir=$HOME/cef`, no `py -3.12`), then `sudo build/install-build-deps.sh --no-prompt --no-arm --no-nacl --no-chromeos-fonts` and `python3 build/linux/sysroot_scripts/install-sysroot.py --arch=amd64` in `chromium/src`.
 
-3. Apply 01, 02, 04, 05, 06, 08, 09, 10 and 11 in `chromium/src`. 03 and 07 only touch Windows files and are left out, so `KuteRawInputMovementOnly` and `KuteHighQoSForeground` do not exist in this build. 12 applies on Linux too (`-Wl,--lto-O2` there, the relink took 15 minutes in WSL2, stripped 282 to 299 MB); the shipped `libcef.so` has it since 2026-10-13, checked in WSLg: page loads, limit 60 gives 60 fps (p50 16.7 ms), uncapped 109 (RDP presents, no performance number possible there).
+3. Apply 01, 02, 04, 05, 06, 08 to 13 and 15 to 19 in `chromium/src`. 03 and 07 only touch Windows files and 14 only sets a Windows compiler flag, so `KuteRawInputMovementOnly` and `KuteHighQoSForeground` do not exist in this build. 13 and 15 to 19 are in the Linux build since CEF 158.
 
-4. In `chromium/src/cef` run `./cef_create_projects.sh`, then in `chromium/src`:
+4. In `chromium/src/cef` run `./cef_create_projects.sh`, then set up the two out directories `out/Kute_pgo1` and `out/Kute_pgo2` with the same extra lines as on Windows (step 4 there, with Linux paths) and `gn gen` each.
+
+5. Build `out/Kute_pgo1`, record with it, build `out/Kute_pgo2`:
 
    ```
-   autoninja -C out/Release_GN_x64 libcef
+   autoninja -C out/Kute_pgo2 libcef v8_context_snapshot.bin
    ```
 
-   1 h 45 min from scratch on a 12900K in WSL2 (63k steps), the link of `libcef.so` alone a few minutes.
+   The clang profile cannot come from Windows (other function names, other platform code), it is recorded on Linux: the bench scene and the menu on a live map, where the game draws the map the same way as in a match. No match is in it yet, Krunker asks guests for a robot check before they can host one and the recording profile had no login. Merge it 6:1 over Chromium's `chrome-linux-8127-*.profdata`: the recording holds 24 billion counts, the stock one 68 billion, so Krunker ends up with about two thirds. `llvm-profdata` comes from `tools/clang/scripts/update.py --package=coverage_tools --output-dir=<dir>`.
+ The V8 builtins profile can, mostly: a builtin takes the data of the Windows match recording when its graph hash is the same in both builds (about 88 % are), the rest comes from the Linux recording or from V8's stock `x64.profile` (Windows uses `x64-rl.profile`, the two differ in the order clang evaluates arguments in). The result is `15-krunker-builtins-linux.profile`, copy it to `v8/tools/builtins-pgo/profiles/kute-krunker-linux.profile` and name that file in `v8_builtins_profiling_log_file`. The numbers for this build: 401 builtins from the Windows matches, 27 from Linux, 179 stock, 11 without data.
 
-5. `strip --strip-unneeded` the result (525 MB to 282 MB) into `resources/cef-linux/libcef.so` and commit it (Git LFS). `postbuild.js` copies `resources/cef-linux/` over the stock runtime on Linux, `resources/cef/` on Windows.
+6. `strip --strip-unneeded` the library into `resources/cef-linux/libcef.so` and copy `v8_context_snapshot.bin` from the same build next to it, always both, and commit them (Git LFS). `postbuild.js` copies `resources/cef-linux/` over the stock runtime on Linux, `resources/cef/` on Windows.
 
 Checked in WSLg (2026-10-05): every Linux feature name is in the binary, `KuteRawInputMovementOnly` is not. With a limit of 30 and 60 the game page ran at exactly 30 and 60 FPS (median frame 33.3 and 16.7 ms), the stock `libcef.so` with the same flags at 348 and 251. WSLg cannot say anything about pacing or latency.
 
@@ -146,3 +149,22 @@ Checked in WSLg (2026-10-05): every Linux feature name is in the binary, `KuteRa
 - 07: measured neutral on an i9-12900K (forcing HighQoS on renderer and GPU process from outside changed nothing, 1480 FPS either way); it is a safety net for PCs where Windows would otherwise guess EcoQoS. Checked with GetProcessInformation(ProcessPowerThrottling) on every client process: the game's renderer reports explicit HighQoS, background renderers keep EcoQoS.
 - 11: in WSLg (X11), page fullscreen over CDP with a user gesture: the old `libcef.so` maps a 422x51 window for the bubble that stays for the 7.5 s watched, the new one maps none, and the new one with `--disable-features=KuteNoExclusiveAccessBubble` maps it again. Page FPS old against new, three interleaved launches each: 101, 136, 107 against 97, 98, 99 (WSLg, presents through RDP; the code only runs when a bubble would change). Pointer lock could not be tested in WSLg, the window does not get focus. Direct scanout and tearing themselves need a real Hyprland or KWin session.
 - 16 to 19: Krunker's menu in the client on 2026-12-06, 16 and 17 with one DLL and the feature on and off through its setting, 18 and 19 against the previous DLL. 16: CPU per thread of the GPU process (`C:\cef\harness\gpu-threads.ps1`) and page frame intervals (`frame-stats.mjs`) at limits 60, 144, 240, 500 and none. 17: a `blink` trace (`trace-quick.mjs`), `RecordMetrics` slices counted. 18: Esc posted to the page widget, then `requestPointerLock()` with a user gesture over CDP 0.2, 0.3 and 2 s later. 19: W down, Esc down and up, W up posted with scan codes, key events logged in the page.
+
+### On CEF 158 (2026-12-17)
+
+Same PC, the 158 build against the 151 client unless something else is named. The 151 client is the DLL pair that shipped before.
+
+- 01 and 02: the aim freeze stress test, two rounds. Longest WebSocket gap 20.8 and 35.4 ms with the patches, 12,019 and 4,823 ms with both off, 26.4 and 21.0 ms on 151.
+- 03: 250 relative moves of 10 with button changes in the same packets in a private match, the page received all of it.
+- 04: 48 moving HRTF voices with 300 position writes a second each, rendered offline, milliseconds per second of audio, four runs. 158: 544 to 611 off, 185 to 230 on. 151: 536 to 614 off, 235 to 272 on.
+- 05: the 16 scripts of `audioparam-equiv.html`. With the feature off the patched DLL is bit-identical to stock 158. With it on only the four same-time scripts and the panner one differ from stock, and every script equals stock's rendering of its de-duplicated schedule. 200,000 writes into a suspended context stay at 3.3 to 4.8 ms per 10,000, stock grows from 17 to 2750 ms.
+- 06: orb bench scene, three interleaved rounds. On 2264 to 2315 FPS with a longest frame of 2.7 to 2.9 ms, off 2140 to 2275 FPS with 3.7 to 4.2 ms. Chromium 158 shares the spare buffers itself, so most of what the patch gave on 151 is there without it.
+- 07: `GetProcessInformation(ProcessPowerThrottling)` says HighQoS for every process, as on 151. The host sets that for its own processes too, so this does not show the patch alone.
+- 08: limits of 60, 144, 240 and 500 in a private match are held exactly, with the same p99 as 151.
+- 13: fresh profile, second start, two reloads: 20 of 21 game files come from the cache, 11 of 21 with the setting off. 151 gives the same 20.
+- 16: the GPU process' viz thread is idle at a limit, as on 151.
+- 18 and 19: in a private match the pointer locks again 0.3 s after Esc, and a held W is released after Esc.
+- The whole DLL, orb bench scene, four interleaved rounds: 151 2236 to 2267 FPS at 2.91 cores, 158 2206 to 2296 FPS at 2.47 cores, the official 158 DLL 1874 to 1926 FPS at 2.75 cores.
+- The whole DLL, private Burg with input replay, six interleaved launches each: 151 1664 to 1874 FPS (mean 1759), 158 1702 to 1888 (mean 1798). Launches of one client differ by more than the two versions do, so this says equal, not faster. p99, p99.9 and the longest frame are equal.
+- Linux, the final library in an X display inside WSL (RTX 3090 Ti through Mesa's D3D12 driver), so FPS and CPU count only against each other: all 13 feature names and the V8 flag are in the binary, `KuteRawInputMovementOnly` and `KuteHighQoSForeground` are not. Limits of 30 and 60 give 30 and 60 FPS, Chromium's shortcuts open nothing, H.264 and AAC play.
+- Linux, bench scene, three interleaved rounds against the 151 library that shipped before: 113 to 118 FPS at 0.75 cores against 115 to 121 FPS at 1.77 cores, p99 13.3 to 14.7 ms both. Patch 16 is what saves the CPU (off: 1.78 cores). The official 158 library draws 176 to 186 FPS there with a p99 of 24 ms and 2.07 cores, ours with frame pacing off 182 to 188 FPS at 1.04 cores: holding back to one frame ahead costs FPS on this slow graphics path, as it did on 151.
