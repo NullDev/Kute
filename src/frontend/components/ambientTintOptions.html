@@ -69,6 +69,36 @@
 	outline: none;
 }
 
+.atRow select {
+	min-width: 0;
+	flex: 1 1 0;
+	padding: 0.35em 0.5em;
+	border: none;
+	border-radius: 6px;
+	background: #2a2a2a;
+	color: #fff;
+	font-family: inherit;
+	cursor: pointer;
+}
+
+#atMapHint {
+	min-height: 2.6em;
+	color: #888;
+	font-size: 0.9em;
+}
+
+#atMapReset {
+	white-space: nowrap;
+	color: #35e0e8;
+	text-decoration: underline;
+	cursor: pointer;
+	user-select: none;
+}
+
+#atMapReset[hidden] {
+	display: none;
+}
+
 .atColor {
 	display: flex;
 	align-items: center;
@@ -78,7 +108,7 @@
 #atPresets {
 	display: flex;
 	gap: 0.4em;
-	margin: 0.9em 0 0.3em 0;
+	margin: 0.5em 0 0.3em 0;
 }
 
 .atPreset {
@@ -153,6 +183,8 @@
 	<h2>Ambient Tint</h2>
 	<div class="atHint">Colors the 3D picture, the HUD stays as it is. Changes show at once</div>
 	<label class="atRow">Tint the game <input type="checkbox" id="atEnabled"></label>
+	<label class="atRow">Map <select id="atMap"></select></label>
+	<div id="atMapHint"><span id="atMapText"></span> <span id="atMapReset" hidden>Remove it</span></div>
 	<div id="atPresets"></div>
 	<div class="atRow">Color
 		<span class="atColor"><input type="text" id="atHex" maxlength="7" spellcheck="false"><input type="color" id="atPicker"></span>

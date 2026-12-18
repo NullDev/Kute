@@ -1,18 +1,29 @@
 import { kute } from "../../client";
+import { OFFICIAL_MAPS, mapLabel } from "../shared/maps";
 import { TINT_MODES, tintPrimitives } from "./tintFilter";
 import type { TintMode } from "./tintFilter";
 
-interface AmbientTintConfig {
+interface TintLook {
     color: string;
     strength: number;
     mode: TintMode;
 }
 
-const DEFAULT_CONFIG: AmbientTintConfig = { color: "#9b4dff", strength: 60, mode: "multiply" };
+interface AmbientTintConfig extends TintLook {
+    maps: Record<string, TintLook>;
+}
+
+const DEFAULT_LOOK: TintLook = { color: "#9b4dff", strength: 60, mode: "multiply" };
 const FILTER_ID = "kuteAmbientTint";
 const GAME_CANVAS = "body > canvas:not([id])";
 const TARGETS = `${GAME_CANVAS}, #kuteMotionBlur`;
+const MAP_LABEL = "#mapInfo";
 const COLOR_PATTERN = /^#[0-9a-f]{6}$/i;
+const MAX_MAPS = 200;
+const MAX_MAP_NAME = 64;
+const MAP_CHECKS_MS = [400, 1000, 2000, 4000];
+const MAP_RETRY_MS = 250;
+const MAP_RETRIES = 40;
 
 const PRESETS: [string, string][] = [
     ["Violet", "#9b4dff"],
@@ -33,6 +44,33 @@ const MODES: Record<TintMode, [string, string]> = {
     color: ["Color", "Swaps the hue and keeps the brightness. Costs the most FPS on a weak graphics chip"],
 };
 
+function mapKey(name: string): string{
+    return name.trim().toLowerCase().replace(/_/g, " ");
+}
+
+function ownLook(maps: Record<string, TintLook>, key: string | null): TintLook | undefined{
+    return key !== null && Object.prototype.hasOwnProperty.call(maps, key) ? maps[key] : undefined;
+}
+
+function readLook(stored: any, fallback: TintLook): TintLook{
+    const strength = typeof stored?.strength === "number" ? stored.strength : Number.NaN;
+    return {
+        color: COLOR_PATTERN.test(stored?.color) ? stored.color.toLowerCase() : fallback.color,
+        strength: Number.isFinite(strength) ? Math.min(100, Math.max(0, Math.round(strength))) : fallback.strength,
+        mode: TINT_MODES.includes(stored?.mode) ? stored.mode : fallback.mode,
+    };
+}
+
+function currentMap(): string | null{
+    try {
+        const map = window.getGameActivity?.()?.map;
+        return typeof map === "string" && map.trim() ? map : null;
+    }
+    catch {
+        return null;
+    }
+}
+
 class AmbientTint {
     enabled = false;
     holder: HTMLElement | null = null;
@@ -41,8 +79,22 @@ class AmbientTint {
     game: HTMLCanvasElement | null = null;
     gameFilter = "";
     shown = false;
+    applied = "";
+    preview: TintLook | null = null;
+    retries = 0;
+    retryTimer: ReturnType<typeof setTimeout> | undefined;
+    mapLabel: Element | null = null;
+    following = false;
     observer = new MutationObserver(() => this.readGameFilter());
-    onPointerLockChange = (): void => this.watchGame();
+    mapObserver = new MutationObserver(() => this.followMap());
+    onPointerLockChange = (): void => {
+        this.watch();
+        this.refresh();
+    };
+
+    onMessage = (event: MessageEvent): void => {
+        if (event.data === "game-updated") this.followMap();
+    };
 
     constructor(){
         kute.ambientTint = { showOptions: (): Promise<void> => this.showOptions() };
@@ -52,12 +104,14 @@ class AmbientTint {
 
     get config(): AmbientTintConfig{
         const stored = kute.settings.data.ambientTintConfig ?? {};
-        const strength = Number(stored.strength);
-        return {
-            color: COLOR_PATTERN.test(stored.color) ? stored.color.toLowerCase() : DEFAULT_CONFIG.color,
-            strength: Number.isFinite(strength) ? Math.min(100, Math.max(0, Math.round(strength))) : DEFAULT_CONFIG.strength,
-            mode: TINT_MODES.includes(stored.mode) ? stored.mode : DEFAULT_CONFIG.mode,
-        };
+        const base = readLook(stored, DEFAULT_LOOK);
+        const maps: Record<string, TintLook> = {};
+        const entries = stored.maps && typeof stored.maps === "object" ? Object.entries(stored.maps) : [];
+        for (const [name, look] of entries.slice(0, MAX_MAPS)){
+            const key = mapKey(name);
+            if (key && key.length <= MAX_MAP_NAME) maps[key] = readLook(look, base);
+        }
+        return { ...base, maps };
     }
 
     saveConfig(config: AmbientTintConfig): void{
@@ -70,14 +124,21 @@ class AmbientTint {
         this.enabled = enabled;
         if (enabled){
             document.addEventListener("pointerlockchange", this.onPointerLockChange);
-            this.watchGame();
-            this.apply(this.config);
+            window.chrome.webview.addEventListener("message", this.onMessage);
+            this.watch();
+            this.refresh();
             return;
         }
         document.removeEventListener("pointerlockchange", this.onPointerLockChange);
+        window.chrome.webview.removeEventListener("message", this.onMessage);
+        clearTimeout(this.retryTimer);
+        this.retries = 0;
         this.observer.disconnect();
+        this.mapObserver.disconnect();
         this.game = null;
+        this.mapLabel = null;
         this.gameFilter = "";
+        this.applied = "";
         this.holder?.remove();
         this.holder = null;
         this.filter = null;
@@ -97,13 +158,45 @@ class AmbientTint {
         this.holder = holder;
         this.filter = holder.querySelector("filter");
         this.style = style;
+        this.applied = "";
     }
 
-    apply(config: AmbientTintConfig): void{
+    look(): TintLook{
+        if (this.preview) return this.preview;
+        const { config } = this;
+        if (Object.keys(config.maps).length === 0) return config;
+        const map = currentMap();
+        if (map === null) this.retryLater();
+        else this.retries = 0;
+        return ownLook(config.maps, map === null ? null : mapKey(map)) ?? config;
+    }
+
+    retryLater(): void{
+        if (this.retries >= MAP_RETRIES) return;
+        this.retries++;
+        clearTimeout(this.retryTimer);
+        this.retryTimer = setTimeout(() => this.refresh(), MAP_RETRY_MS);
+    }
+
+    followMap(): void{
+        this.refresh();
+        if (this.following) return;
+        this.following = true;
+        MAP_CHECKS_MS.forEach((delay, index) => setTimeout(() => {
+            if (index === MAP_CHECKS_MS.length - 1) this.following = false;
+            this.refresh();
+        }, delay));
+    }
+
+    refresh(): void{
         if (!this.enabled) return;
         if (!this.filter?.isConnected || !this.style?.isConnected) this.mount();
-        this.shown = config.strength > 0;
-        if (this.filter && this.shown) this.filter.innerHTML = tintPrimitives(config.color, config.strength / 100, config.mode);
+        const look = this.look();
+        const signature = `${look.color} ${look.strength} ${look.mode}`;
+        if (signature === this.applied) return;
+        this.applied = signature;
+        this.shown = look.strength > 0;
+        if (this.filter && this.shown) this.filter.innerHTML = tintPrimitives(look.color, look.strength / 100, look.mode);
         this.writeRule();
     }
 
@@ -113,11 +206,16 @@ class AmbientTint {
         this.style.textContent = this.shown ? `${TARGETS}{filter:${chain} !important}` : "";
     }
 
-    watchGame(): void{
+    watch(): void{
         if (!this.game?.isConnected){
             this.observer.disconnect();
             this.game = document.querySelector(GAME_CANVAS);
             if (this.game) this.observer.observe(this.game, { attributes: true, attributeFilter: ["style"] });
+        }
+        if (!this.mapLabel?.isConnected){
+            this.mapObserver.disconnect();
+            this.mapLabel = document.querySelector(MAP_LABEL);
+            if (this.mapLabel) this.mapObserver.observe(this.mapLabel, { childList: true, characterData: true, subtree: true });
         }
         this.readGameFilter();
     }
@@ -132,6 +230,9 @@ class AmbientTint {
     async showOptions(): Promise<void>{
         const html = await import("../../components/ambientTintOptions.html");
         const { config } = this;
+        const here = currentMap();
+        const hereKey = here === null ? null : mapKey(here);
+        let target = ownLook(config.maps, hereKey) ? hereKey : null;
 
         const overlay = document.createElement("div");
         overlay.style.cssText =
@@ -145,9 +246,29 @@ class AmbientTint {
 
         const element = (id: string): HTMLElement => (shadow.querySelector(`#${id}`) as HTMLElement);
         const enabled = element("atEnabled") as HTMLInputElement;
+        const maps = element("atMap") as HTMLSelectElement;
         const hex = element("atHex") as HTMLInputElement;
         const picker = element("atPicker") as HTMLInputElement;
         const strength = element("atStrength") as HTMLInputElement;
+
+        const official = new Map(OFFICIAL_MAPS.map((name) => [mapKey(name), mapLabel(name)]));
+        const label = (key: string): string => {
+            if (key === hereKey && here !== null) return mapLabel(here);
+            return official.get(key) ?? mapLabel(key.replace(/ /g, "_"));
+        };
+        let listed = "";
+        const listMaps = (): void => {
+            const stored = Object.keys(config.maps);
+            const state = stored.join("|");
+            if (state === listed && maps.options.length > 0) return;
+            listed = state;
+            const keys = [...new Set([...(hereKey === null ? [] : [hereKey]), ...stored, ...official.keys()])];
+            const options = keys.map((key) => {
+                const mark = ownLook(config.maps, key) ? "\u25CF " : "";
+                return new Option(`${mark}${label(key)}${key === hereKey ? " (this map)" : ""}`, key);
+            });
+            maps.replaceChildren(new Option("All maps", ""), ...options);
+        };
 
         const presets = PRESETS.map(([name, color]) => {
             const preset = document.createElement("div");
@@ -167,28 +288,40 @@ class AmbientTint {
         element("atModes").append(...modes);
 
         const update = (): void => {
-            if (shadow.activeElement !== hex) hex.value = config.color;
-            picker.value = config.color;
-            strength.value = String(config.strength);
-            element("atStrengthValue").textContent = `${config.strength}%`;
-            presets.forEach((preset, index) => preset.classList.toggle("active", PRESETS[index][1] === config.color));
-            modes.forEach((chip, index) => chip.classList.toggle("active", TINT_MODES[index] === config.mode));
-            element("atModeHint").textContent = MODES[config.mode][1];
+            const own = ownLook(config.maps, target);
+            const look = own ?? config;
+            listMaps();
+            maps.value = target ?? "";
+            if (target === null) element("atMapText").textContent = "Used on every map without a tint of its own";
+            else if (own) element("atMapText").textContent = `${label(target)} has its own tint.`;
+            else element("atMapText").textContent = `${label(target)} uses the tint for all maps. Change anything to give it its own`;
+            element("atMapReset").hidden = !own;
+            if (shadow.activeElement !== hex) hex.value = look.color;
+            picker.value = look.color;
+            strength.value = String(look.strength);
+            element("atStrengthValue").textContent = `${look.strength}%`;
+            presets.forEach((preset, index) => preset.classList.toggle("active", PRESETS[index][1] === look.color));
+            modes.forEach((chip, index) => chip.classList.toggle("active", TINT_MODES[index] === look.mode));
+            element("atModeHint").textContent = MODES[look.mode][1];
             kute.settings.data.ambientTintConfig = config;
-            this.apply(config);
+            this.preview = { color: look.color, strength: look.strength, mode: look.mode };
+            this.refresh();
+        };
+
+        const change = (patch: Partial<TintLook>): void => {
+            if (target === null) Object.assign(config, patch);
+            else {
+                const { color, strength: amount, mode } = ownLook(config.maps, target) ?? config;
+                config.maps[target] = { color, strength: amount, mode, ...patch };
+            }
+            update();
         };
 
         presets.forEach((preset, index) => {
-            preset.onclick = (): void => {
-                [, config.color] = PRESETS[index];
-                update();
-            };
+            preset.onclick = (): void => change({ color: PRESETS[index][1] });
         });
         modes.forEach((chip, index) => {
-            chip.onclick = (): void => {
-                config.mode = TINT_MODES[index];
-                update();
-            };
+            chip.onclick = (): void => change({ mode: TINT_MODES[index] });
         });
 
         enabled.checked = this.enabled;
@@ -196,28 +329,31 @@ class AmbientTint {
             kute.settings.changeSetting("ambientTint", enabled.checked, false);
             update();
         };
-        picker.oninput = (): void => {
-            config.color = picker.value.toLowerCase();
+        maps.onchange = (): void => {
+            target = maps.value || null;
             update();
         };
+        element("atMapReset").onclick = (): void => {
+            if (target === null) return;
+            config.maps = Object.fromEntries(Object.entries(config.maps).filter(([key]) => key !== target));
+            update();
+        };
+        picker.oninput = (): void => change({ color: picker.value.toLowerCase() });
         hex.oninput = (): void => {
             const typed = hex.value.trim();
             const color = typed.startsWith("#") ? typed : `#${typed}`;
-            if (!COLOR_PATTERN.test(color)) return;
-            config.color = color.toLowerCase();
-            update();
+            if (COLOR_PATTERN.test(color)) change({ color: color.toLowerCase() });
         };
         hex.onblur = (): void => update();
-        strength.oninput = (): void => {
-            config.strength = Number(strength.value);
-            update();
-        };
+        strength.oninput = (): void => change({ strength: Number(strength.value) });
 
         const controller = new AbortController();
         const close = (): void => {
             controller.abort();
             overlay.remove();
+            this.preview = null;
             this.saveConfig(config);
+            this.refresh();
         };
         element("atDone").onclick = close;
         overlay.addEventListener("mousedown", (event) => {
