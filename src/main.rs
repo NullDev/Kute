@@ -12,12 +12,16 @@ mod constants;
 mod handlers;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "macos")]
+mod mac;
 mod renderer;
 mod utils;
 #[cfg(windows)]
 mod window;
 #[cfg(target_os = "linux")]
 use linux as platform;
+#[cfg(target_os = "macos")]
+use mac as platform;
 #[cfg(unix)]
 use platform::window;
 pub mod modules {
@@ -114,6 +118,8 @@ static CONFIG: LazyLock<Mutex<config::Config>> = LazyLock::new(|| Mutex::new(con
 static JS_VERSION: LazyLock<Mutex<String>> = LazyLock::new(|| Mutex::new("0.0.0".to_string()));
 
 fn main() {
+    #[cfg(target_os = "macos")]
+    let _framework = mac::application::load_framework();
     let _ = api_hash(sys::CEF_API_VERSION_LAST, 0);
 
     if modules::obs::handle_cli_flags() || modules::dev::handle_cli_flags() {
@@ -141,6 +147,8 @@ fn main() {
     if code >= 0 {
         std::process::exit(code);
     }
+    #[cfg(target_os = "macos")]
+    mac::application::install();
     std::sync::LazyLock::force(&modules::eventlog::START);
 
     let bench = modules::bench::config();
@@ -201,6 +209,8 @@ fn main() {
         std::process::exit(1);
     }
 
+    #[cfg(target_os = "macos")]
+    mac::application::install_menu();
     run_message_loop();
     modules::online::set_on_site(false);
     debug_print!("main: message loop ended");
