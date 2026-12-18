@@ -267,7 +267,8 @@ try {
     fs.mkdirSync(path.join(appPath, "Contents", "Resources"), { recursive: true });
     fs.copyFileSync(path.join(process.cwd(), "resources", "kute.icns"), path.join(appPath, "Contents", "Resources", "kute.icns"));
     fs.cpSync(source, path.join(frameworks, frameworkName), { recursive: true, dereference: true });
-    const patched = process.env.KUTE_MAC_FRAMEWORK ? [] : overlay(overlayDir, path.join(frameworks, frameworkName));
+    const stockOnly = Boolean(process.env.KUTE_MAC_FRAMEWORK) || process.env.KUTE_MAC_STOCK === "1";
+    const patched = stockOnly ? [] : overlay(overlayDir, path.join(frameworks, frameworkName));
     for (const helper of helpers){
         const name = `${appName} Helper${helper.suffix}`;
         writeApp(path.join(frameworks, `${name}.app`), name, `${appId}.helper${helper.id}`, binary, true);
