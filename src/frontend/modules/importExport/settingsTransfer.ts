@@ -8,7 +8,7 @@ const VERSION = 1;
 const MAX_FILE_BYTES = 256 * 1024;
 const MAX_VALUE_CHARS = 16 * 1024;
 
-const OBJECT_SETTINGS: string[] = ["hudLayout", "matchmakerFilter", "hotkeys", "nukeCounterConfig", "customSkyConfig", "kuteIconSlots", "kuteIconUrls"];
+const OBJECT_SETTINGS: string[] = ["hudLayout", "matchmakerFilter", "hotkeys", "nukeCounterConfig", "customSkyConfig", "ambientTintConfig", "kuteIconSlots", "kuteIconUrls"];
 
 interface SettingDef {
     id: string;
