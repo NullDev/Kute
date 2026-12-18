@@ -427,6 +427,17 @@
         "buttonAction": "{{kute}}.customSky.showOptions()",
         "hostFeature": "custom-sky"
     },
+    "ambientTint": {
+        "name": "Ambient Tint",
+        "id": "ambientTint",
+        "performance": false,
+        "description": "A colored light over the 3D picture, the HUD stays as it is. Color, strength and blend are under Customize",
+        "type": "checkbox",
+        "category": "Customization",
+        "defaultValue": false,
+        "button": "Customize",
+        "buttonAction": "{{kute}}.ambientTint.showOptions()"
+    },
     "swapper": {
         "name": "Resource Swapper",
         "id": "swapper",

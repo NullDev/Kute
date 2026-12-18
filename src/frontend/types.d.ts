@@ -125,6 +125,7 @@ interface Kute {
     recovery?: RecoveryInfo;
     nukeCounter: { showOptions(): Promise<void> };
     customSky: { showOptions(): Promise<void> };
+    ambientTint: { showOptions(): Promise<void> };
     queueSound: { showOptions(): Promise<void> };
     hudEditor: { edit(): void; apply(): void };
     kuteIcons: { customize(): void; refresh(): void };

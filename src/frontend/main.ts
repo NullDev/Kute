@@ -212,6 +212,7 @@ Object.defineProperty(window, "gameLoaded", {
         if (data.motionBlur) import("./modules/rendering/motionBlur");
         if (data.keystrokes) import("./modules/overlays/keystrokes");
         if (kute.hostFeatures?.includes("custom-sky")) import("./modules/rendering/customSky");
+        import("./modules/rendering/ambientTint").catch(() => {});
         if (kute.hostFeatures?.includes("appimage-update") || kute.hostFeatures?.includes("mac-update")) import("./modules/clientUpdate").catch(() => {});
         if (kute.platform === "linux" && data.fontMetrics) import("./modules/styles/fontMetrics").catch(() => {});
 
