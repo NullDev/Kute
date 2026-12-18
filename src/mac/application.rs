@@ -132,6 +132,11 @@ pub fn install_menu() {
     edit_menu.addItem(&item(mtm, "Paste", Some(sel!(paste:)), "v"));
     edit_menu.addItem(&item(mtm, "Select All", Some(sel!(selectAll:)), "a"));
 
+    let view_menu = submenu(mtm, &bar, "View");
+    let fullscreen = item(mtm, "Toggle Full Screen", Some(sel!(toggleFullScreen:)), "f");
+    fullscreen.setKeyEquivalentModifierMask(NSEventModifierFlags::Command | NSEventModifierFlags::Control);
+    view_menu.addItem(&fullscreen);
+
     let window_menu = submenu(mtm, &bar, "Window");
     window_menu.addItem(&item(mtm, "Minimize", Some(sel!(performMiniaturize:)), "m"));
     window_menu.addItem(&item(mtm, "Zoom", Some(sel!(performZoom:)), ""));
