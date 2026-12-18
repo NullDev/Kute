@@ -6,7 +6,7 @@ authors = ["NullDev"]
 edition = "2024"
 
 [package.metadata]
-js_bundle_version = "0.3.29"
+js_bundle_version = "0.3.30"
 
 [workspace]
 members = ["crates/*"]
@@ -18,7 +18,6 @@ incremental = true
 codegen-units = 1
 lto = true
 opt-level = 3
-# no debug-assertions, the crash log doesn't need them
 strip = "symbols"
 
 [features]
