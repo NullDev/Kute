@@ -24,12 +24,21 @@ concurrency:
 
 jobs:
   test:
-    name: Build and start on a Mac
+    name: Build and start on a Mac (${{ matrix.variant }})
     runs-on: macos-latest
     timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: default
+            args: ""
+          - variant: system-dns
+            args: --disable-features=AsyncDns
     env:
       FRAMEWORK: ${{ inputs.framework || 'both' }}
       KUTE_SMOKE_FRESH: 1
+      KUTE_SMOKE_ARGS: ${{ matrix.args }}
 
     steps:
       - name: Checkout
@@ -45,11 +54,14 @@ jobs:
 
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: mac
+          save-if: ${{ matrix.variant == 'default' }}
 
       - name: Describe the runner
         run: |
           mkdir -p target/mac/smoke
-          { sw_vers; uname -m; sysctl -n machdep.cpu.brand_string hw.model hw.ncpu hw.memsize; system_profiler SPDisplaysDataType; xcodebuild -version; } 2>&1 | tee target/mac/smoke/runner.txt
+          { sw_vers; uname -m; sysctl -n machdep.cpu.brand_string hw.model hw.ncpu hw.memsize; system_profiler SPDisplaysDataType; xcodebuild -version; scutil --dns | grep nameserver | sort -u; ifconfig | grep "inet "; } 2>&1 | tee target/mac/smoke/runner.txt
 
       - name: Install Ninja
         run: command -v ninja || brew install ninja
@@ -85,7 +97,7 @@ jobs:
       - name: Start with our framework and software WebGL
         if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
         env:
-          KUTE_SMOKE_ARGS: --enable-unsafe-swiftshader
+          KUTE_SMOKE_USER_FLAGS: '{"flags":["--enable-unsafe-swiftshader","--use-gl=angle","--use-angle=swiftshader-webgl"],"disabled_defaults":["--disable-software-rasterizer"]}'
         run: bun scripts/mac-smoke.mjs ours-software-webgl
 
       - name: Summary
@@ -98,14 +110,14 @@ jobs:
 
       - name: Pack the app
         id: pack
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.variant == 'default' }}
         run: ditto -c -k --keepParent target/mac/Kute.app target/mac/Kute-macos-arm64.zip
 
       - name: Upload the reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: kute-mac-smoke-${{ github.sha }}
+          name: kute-mac-smoke-${{ matrix.variant }}-${{ github.sha }}
           path: target/mac/smoke
           if-no-files-found: warn
           retention-days: 14
