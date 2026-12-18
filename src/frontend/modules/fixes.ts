@@ -1,5 +1,5 @@
 import { kute } from "../client";
-import { claimAltShoot, syncLeftClick } from "./leftClick";
+import { claimAltShoot, syncLeftClick } from "./input/leftClick";
 
 window.chrome.webview.postMessage("drag, true");
 window.chrome.webview.postMessage("throttle, menu");

@@ -1,7 +1,7 @@
 import { kute } from "../../client";
 import { HUD_ELEMENTS, type HudElement } from "./elements";
-import { confirmPopup } from "../confirmPopup";
-import { activity, hostLobby, spawn } from "../privateMatch";
+import { confirmPopup } from "../shared/confirmPopup";
+import { activity, hostLobby, spawn } from "../shared/privateMatch";
 
 export interface HudPlacement {
     x?: number;

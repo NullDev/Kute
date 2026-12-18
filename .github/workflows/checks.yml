@@ -6,7 +6,6 @@ on:
 permissions:
   contents: read
 
-# a new push to the same PR makes the running checks pointless
 concurrency:
   group: checks-${{ github.event.pull_request.number }}
   cancel-in-progress: true
@@ -25,7 +24,6 @@ jobs:
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
 
-      # server has its own lockfile, root typecheck needs its deps too
       - name: Install dependencies
         run: |
           bun install --frozen-lockfile
@@ -45,7 +43,6 @@ jobs:
     runs-on: windows-latest
 
     steps:
-      # LFS libcef.dll is only for postbuild, clippy doesn't need it
       - name: Checkout
         uses: actions/checkout@v7
         with:
@@ -63,11 +60,9 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
 
-      # rust-cache deletes loose files in target/ on a partial key match, the committed bundle included
       - name: Restore committed bundle
         run: git checkout -- target/bundle.js target/bundle_version
 
-      # cef-dll-sys builds its wrapper with Ninja
       - name: Install Ninja
         run: choco install ninja --no-progress -y
 
@@ -76,7 +71,6 @@ jobs:
 
   rust-linux:
     name: Clippy (Linux)
-    # same image as the release's AppImage job
     runs-on: ubuntu-22.04
 
     steps:
@@ -96,10 +90,35 @@ jobs:
       - name: Restore committed bundle
         run: git checkout -- target/bundle.js target/bundle_version
 
-      # cef-dll-sys builds its wrapper with CMake and Ninja
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install -y ninja-build cmake
 
-      # the dll crates are windows only, so the host package alone. auto-update compiles the AppImage updater
+      - name: Clippy
+        run: cargo clippy -p kute --features editor-ignore,verbose-logs,auto-update -- -D warnings
+
+  rust-mac:
+    name: Clippy (macOS)
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          lfs: false
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Restore committed bundle
+        run: git checkout -- target/bundle.js target/bundle_version
+
+      - name: Install Ninja
+        run: command -v ninja || brew install ninja
+
       - name: Clippy
         run: cargo clippy -p kute --features editor-ignore,verbose-logs,auto-update -- -D warnings

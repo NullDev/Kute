@@ -6,6 +6,7 @@
         sound: string;
         fallbackSound: string;
         volume?: () => number;
+        alert?: () => boolean;
         maps: Record<string, { url: string, number: number }>;
     }
 
@@ -149,8 +150,16 @@
         update();
     }
 
+    function alertPlayer(): void{
+        try {
+            if (info.alert?.() !== false) window.opener.chrome.webview.postMessage("bring-to-front");
+        }
+        catch {}
+    }
+
     function matchFound(map: string, region: string): void{
         playNotificationSound();
+        alertPlayer();
         matchPopupOverlay.classList.add("active");
 
         const mapName = Object.entries(MAPS).find(([, data]) => data.number === Number.parseInt(map, 10))?.[0] ?? "unknown";

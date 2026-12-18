@@ -16,7 +16,17 @@ fn downloaded_bundle_allowed() -> bool {
     !modules::recovery::overrides().embedded_bundle && !utils::config("disableBundleUpdates", false)
 }
 
-fn bundle_source() -> String {
+pub fn embedded_bundle() -> &'static str {
+    #[cfg(feature = "editor-ignore")]
+    {
+        return include_str!("../target/bundle.js");
+    }
+
+    #[allow(unreachable_code)]
+    ""
+}
+
+pub fn bundle_source() -> String {
     #[cfg(all(feature = "auto-update", windows))]
     if downloaded_bundle_allowed()
         && let Ok(bundle) = std::fs::read_to_string(utils::exe_dir().join("resources").join("bundle.js"))
@@ -24,20 +34,14 @@ fn bundle_source() -> String {
     {
         return bundle;
     }
-    #[cfg(all(feature = "auto-update", target_os = "linux"))]
+    #[cfg(all(feature = "auto-update", unix))]
     if downloaded_bundle_allowed()
         && let Some(bundle) = modules::updater::downloaded_bundle()
     {
         return bundle;
     }
 
-    #[cfg(feature = "editor-ignore")]
-    {
-        return include_str!("../target/bundle.js").to_string();
-    }
-
-    #[allow(unreachable_code)]
-    String::new()
+    embedded_bundle().to_string()
 }
 
 fn eval_value(context: &V8Context, code: &str, name: &str) -> Result<V8Value, String> {
@@ -81,7 +85,7 @@ fn inject_scripts(frame: &Frame, context: &V8Context) {
     {
         global.set_value_bykey(Some(&CefString::from(CUSTOM_CSS_KEY)), Some(&mut css), V8Propertyattribute::default());
     }
-    eval(context, &bundle_source(), "bundle.js");
+    eval(context, modules::sites::game_section(&bundle_source()), "bundle.js");
     if let Some(global) = &global
         && !custom_css.is_empty()
     {
@@ -95,6 +99,25 @@ fn inject_scripts(frame: &Frame, context: &V8Context) {
             Vec::new()
         };
         run_userscripts(frame, context, registry, &scripts);
+    }
+}
+
+fn document_url(frame: &Frame, context: &V8Context) -> String {
+    let text = |object: &V8Value, key: &str| {
+        object
+            .value_bykey(Some(&CefString::from(key)))
+            .filter(|value| value.is_string() != 0)
+            .map(|value| utils::cef_to_string(&value.string_value()))
+            .filter(|value| !value.is_empty())
+    };
+    let Some(global) = context.global() else {
+        return utils::cef_to_string(&frame.url());
+    };
+    let href = global.value_bykey(Some(&CefString::from("location"))).and_then(|location| text(&location, "href"));
+    match href {
+        Some(href) if href.starts_with("about:") => text(&global, "origin").map(|origin| format!("{origin}/")).unwrap_or(href),
+        Some(href) => href,
+        None => utils::cef_to_string(&frame.url()),
     }
 }
 
@@ -291,11 +314,20 @@ wrap_render_process_handler! {
             if context.enter() == 0 {
                 return;
             }
-            if frame.is_main() != 0 {
-                install_bridge(context);
-            }
-            if frame.is_main() != 0 && browser.is_popup() == 0 {
-                inject_scripts(frame, context);
+            if frame.is_main() != 0 && frame.v8_context().is_none_or(|main| main.is_same(Some(context)) != 0) {
+                let url = document_url(frame, context);
+                let mode = modules::sites::mode_of(&url);
+                let ours = mode == modules::sites::Mode::Krunker || modules::sites::is_error_page(&url);
+                debug_print!("renderer: {mode:?} context for {url} (frame {})", utils::cef_to_string(&frame.url()));
+                match (browser.is_popup() != 0, mode) {
+                    (true, modules::sites::Mode::Site) => {}
+                    (true, _) => install_bridge(context),
+                    (false, _) if ours => {
+                        install_bridge(context);
+                        inject_scripts(frame, context);
+                    }
+                    (false, _) => {}
+                }
             }
             context.exit();
         }

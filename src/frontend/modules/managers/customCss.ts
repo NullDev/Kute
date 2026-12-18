@@ -1,6 +1,6 @@
 import { kute } from "../../client";
 import html from "../../components/managers/customCss.html";
-import customCss, { hostSupportsCustomCss } from "../customCss";
+import customCss, { hostSupportsCustomCss } from "../styles/customCss";
 import { openManagerPopup, askConfirm, askText, makeDropTarget, formatSize, type ManagerPopup } from "./popup";
 import { createEditorView, type CodeEditor } from "./editor";
 

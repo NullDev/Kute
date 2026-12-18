@@ -2,7 +2,8 @@ import cSettings from "../cSettings.json";
 import { kute, globalRef } from "./client";
 import { getElement, getInput, checkCompMode } from "./utils";
 import { hiddenByPerformance, overridePerformance } from "./performance";
-import { setRampBoost } from "./modules/rampBoost";
+import { setRampBoost } from "./modules/input/rampBoost";
+import { loadSettingModule } from "./settingModules";
 
 interface SettingOption {
     id: string;
@@ -19,6 +20,7 @@ interface SettingOption {
     requires?: string;
     disabledBy?: string;
     hostFeature?: string;
+    site?: string;
     platforms?: string[];
     performance?: boolean | null;
     min?: number;
@@ -53,11 +55,7 @@ function switchModule(id: string, on: boolean): void{
         toggle(on);
         return;
     }
-    if (!on) return;
-    try {
-        import(`./modules/${id}.ts`).catch(() => {});
-    }
-    catch {}
+    if (on) loadSettingModule(id);
 }
 
 function applyInterface(id: string, value: string | number | boolean): void{
@@ -201,15 +199,8 @@ kute.settings.changeSetting = (id: string, rawValue: string | number | boolean, 
     }
 
     const toggleFunctionName = toggleName(id);
-    if (typeof kute.settings[toggleFunctionName] !== "function"){
-        try {
-            import(`./modules/${id}.ts`).catch(() => {});
-        }
-        catch {}
-    }
-    else {
-        kute.settings[toggleFunctionName](value);
-    }
+    if (typeof kute.settings[toggleFunctionName] === "function") kute.settings[toggleFunctionName](value);
+    else loadSettingModule(id);
 
     kute.settings.data[id] = value;
     window.chrome.webview.postMessage(`set-config, ${id}, ${value}`);
@@ -221,7 +212,7 @@ const RESTART_MARK = ' <span style="color: #eb5656" title="Requires Restart">*</
 
 const topButtons = (): [string, string, string, string][] => {
     const openUrl = (url: string): string => `window.chrome.webview.postMessage('open-url, ${url}')`;
-    return [
+    const buttons: [string, string, string, string][] = [
         ["About", "info", "kuteTopBlue", `${globalRef}.showAboutPopup()`],
         ["Website", "language", "kuteTopBlue", openUrl("https://kute.lol")],
         ["Source Code", "code", "kuteTopPink", openUrl("https://github.com/NullDev/Kute")],
@@ -229,6 +220,8 @@ const topButtons = (): [string, string, string, string][] => {
         ["Manage Swapper", "swap_horiz", "kuteTopOrange", `${globalRef}.swapperManager.open()`],
         ["Manage Userscripts", "extension", "kuteTopOrange", `${globalRef}.userscriptManager.open()`],
     ];
+    if (kute.hostFeatures?.includes("sites")) buttons.push(["Other Games", "sports_esports", "kuteTopGreen", `${globalRef}.otherGames.open()`]);
+    return buttons;
 };
 
 class SettingsManager {
@@ -383,6 +376,7 @@ class SettingsManager {
         let rendered = false;
 
         for (const setting of Object.values(settings)){
+            if (setting.site) continue;
             if (setting.hostFeature && !kute.hostFeatures?.includes(setting.hostFeature)) continue;
             if (setting.platforms && !setting.platforms.includes(kute.platform ?? "windows")) continue;
             if (hiddenByPerformance(kute.settings.data, setting.id)) continue;

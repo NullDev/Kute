@@ -1,5 +1,5 @@
 diff --git a/components/viz/service/display/display_scheduler.cc b/components/viz/service/display/display_scheduler.cc
-index 0a966d1053..dcc1316a89 100644
+index a5342fa274..6c38296078 100644
 --- a/components/viz/service/display/display_scheduler.cc
 +++ b/components/viz/service/display/display_scheduler.cc
 @@ -34,6 +34,17 @@
@@ -58,7 +58,7 @@ index 0a966d1053..dcc1316a89 100644
    static const bool enabled = base::FeatureList::IsEnabled(kKuteFrameLimiter);
    if (!enabled) {
      return base::TimeDelta();
-@@ -913,7 +950,7 @@ void DisplayScheduler::KuteFinishSwapAck() {
+@@ -983,7 +1020,7 @@ void DisplayScheduler::KuteFinishSwapAck() {
  // so a late wake does not add up; after a pause, on the first frame, or once
  // the limit is lifted it restarts from now.
  void DisplayScheduler::KuteArmRelease() {
@@ -67,7 +67,7 @@ index 0a966d1053..dcc1316a89 100644
    base::TimeDelta interval = KuteLimitInterval();
    base::TimeTicks now = base::TimeTicks::Now();
    base::TimeTicks deadline = kute_next_deadline_ + interval;
-@@ -951,6 +988,15 @@ void DisplayScheduler::KuteReleaseSwapAck(base::TimeTicks deadline) {
+@@ -1021,6 +1058,15 @@ void DisplayScheduler::KuteReleaseSwapAck(base::TimeTicks deadline) {
        }
      }
    }

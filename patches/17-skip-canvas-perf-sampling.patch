@@ -1,5 +1,5 @@
 diff --git a/third_party/blink/renderer/core/html/canvas/canvas_performance_monitor.cc b/third_party/blink/renderer/core/html/canvas/canvas_performance_monitor.cc
-index cb3d2d7554..a90f3e0f29 100644
+index 413283b182..7fa32ed7cf 100644
 --- a/third_party/blink/renderer/core/html/canvas/canvas_performance_monitor.cc
 +++ b/third_party/blink/renderer/core/html/canvas/canvas_performance_monitor.cc
 @@ -4,6 +4,7 @@
@@ -10,7 +10,7 @@ index cb3d2d7554..a90f3e0f29 100644
  #include "base/metrics/histogram_functions.h"
  #include "base/metrics/histogram_macros.h"
  #include "base/trace_event/trace_event.h"
-@@ -132,6 +133,10 @@ const char* RenderingContextDescriptionCodec::GetRenderingAPIName() const {
+@@ -133,6 +134,10 @@ const char* RenderingContextDescriptionCodec::GetRenderingAPIName() const {
  
  namespace blink {
  
@@ -20,8 +20,8 @@ index cb3d2d7554..a90f3e0f29 100644
 +
  void CanvasPerformanceMonitor::CurrentTaskDrawsToContext(
      CanvasRenderingContext* context) {
-   if (!is_render_task_) {
-@@ -144,7 +149,10 @@ void CanvasPerformanceMonitor::CurrentTaskDrawsToContext(
+   // TODO(crbug.com/534893134): support canvas performance metrics on worker
+@@ -151,7 +156,10 @@ void CanvasPerformanceMonitor::CurrentTaskDrawsToContext(
      // the metrics must be executed exactly once per render task to avoid
      // sampling biases that would skew metrics for cases that render to multiple
      // canvases per render task.

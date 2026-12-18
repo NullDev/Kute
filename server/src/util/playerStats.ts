@@ -9,6 +9,7 @@ let online = 0;
 let peak = 0;
 let peakDay = "";
 let total = 0;
+const firstStarts = new Map<string, string>();
 
 const today = (): string => new Date().toISOString().slice(0, 10);
 
@@ -39,12 +40,18 @@ export function connectionClosed(): void {
     online = Math.max(0, online - 1);
 }
 
-export function countFirstStart(): void {
+export function countFirstStart(source: string): boolean {
+    const day = today();
+    if (firstStarts.get(source) === day) return false;
+    for (const [key, value] of firstStarts){
+        if (value !== day) firstStarts.delete(key);
+    }
+    firstStarts.set(source, day);
     total++;
     write("total_players", String(total));
+    return true;
 }
 
-// peak and total stay private, only online is public
 export function playerStats(): { online: number } {
     return { online };
 }

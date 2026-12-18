@@ -1,10 +1,10 @@
 diff --git a/third_party/blink/renderer/platform/scheduler/main_thread/main_thread_scheduler_impl.cc b/third_party/blink/renderer/platform/scheduler/main_thread/main_thread_scheduler_impl.cc
-index 6ff8280cbb..8427b61194 100644
+index 513daf785f..b04838732d 100644
 --- a/third_party/blink/renderer/platform/scheduler/main_thread/main_thread_scheduler_impl.cc
 +++ b/third_party/blink/renderer/platform/scheduler/main_thread/main_thread_scheduler_impl.cc
-@@ -92,8 +92,25 @@ namespace scheduler {
- BASE_FEATURE(kBusyLoopAggressiveAfterCommittedLoad,
-              base::FEATURE_DISABLED_BY_DEFAULT);
+@@ -96,8 +96,25 @@ BASE_FEATURE(kBusyLoopAggressiveAfterCommittedLoad,
+ #endif
+ );
  
 +// Kute: input task queues at normal instead of highest priority and the
 +// compositor priority capped at normal. Without it, continuous mouse input
@@ -28,7 +28,7 @@ index 6ff8280cbb..8427b61194 100644
  }
  
  // When scrolling and the main thread is not expected to be blocking, decrease
-@@ -2656,7 +2673,16 @@ TaskPriority MainThreadSchedulerImpl::ComputePriority(
+@@ -2696,7 +2713,16 @@ TaskPriority MainThreadSchedulerImpl::ComputePriority(
      case MainThreadTaskQueue::QueueTraits::PrioritisationType::kCompositor:
        return main_thread_only().compositor_priority;
      case MainThreadTaskQueue::QueueTraits::PrioritisationType::kInput:
@@ -46,7 +46,7 @@ index 6ff8280cbb..8427b61194 100644
      case MainThreadTaskQueue::QueueTraits::PrioritisationType::kBestEffort:
        return TaskPriority::kBestEffortPriority;
      case MainThreadTaskQueue::QueueTraits::PrioritisationType::kRegular:
-@@ -2724,31 +2750,59 @@ TaskPriority MainThreadSchedulerImpl::ComputeCompositorPriority() const {
+@@ -2765,31 +2791,59 @@ TaskPriority MainThreadSchedulerImpl::ComputeCompositorPriority() const {
        ComputeCompositorPriorityForMainFrame();
    std::optional<TaskPriority> use_case_priority =
        ComputeCompositorPriorityFromUseCase();

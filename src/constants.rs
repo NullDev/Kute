@@ -5,6 +5,10 @@ pub const RELEASE_PAGE_URL: &str = "https://github.com/NullDev/Kute/releases/lat
 pub const INSTALLER_ASSET: &str = "kute-setup-x86_64.msi";
 #[cfg(target_os = "linux")]
 pub const APPIMAGE_ASSET: &str = "kute-x86_64.AppImage";
+#[cfg(target_os = "macos")]
+pub const MAC_ASSET: &str = "kute-silicon-macos.dmg";
+#[cfg(target_os = "macos")]
+pub const MAC_UPDATE_REQUIREMENT: &str = r#"=anchor apple generic and identifier "lol.kute.Kute" and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "ALYP4G5S7V""#;
 pub const RELEASE_DOWNLOAD_PREFIX: &str = "https://github.com/NullDev/Kute/releases/download/";
 #[cfg(windows)]
 pub const PORTABLE_MARKER: &str = "portable.flag";
@@ -80,6 +84,7 @@ pub const DEFAULT_FLAGS: &str = r#"[
   "--disable-gpu-sandbox",
   "--ignore-gpu-blocklist",
   "--enable-gpu-rasterization",
+  "--disable-skia-graphite",
   "--enable-webgl-draft-extensions",
   "--enable-zero-copy",
   "--enable-unsafe-webgpu",
@@ -113,5 +118,8 @@ pub const DEFAULT_FLAGS: &str = r#"[
   "--autoplay-policy=no-user-gesture-required"
 ]"#;
 
-pub const WIDE_INLINE_CACHES: &str = "--max-valid-polymorphic-map-count=16 --fast-properties-soft-limit=128";
+#[cfg(target_os = "macos")]
+pub const MAC_SKIPPED_FLAGS: &[&str] = &["--disable-skia-graphite"];
+
+pub const WIDE_INLINE_CACHES: &str = "--max-valid-polymorphic-map-count=16,--fast-properties-soft-limit=128";
 pub const KEYED_LOAD_STUB_CACHE: &str = "--kute-keyed-load-stub-cache";

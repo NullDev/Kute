@@ -17,25 +17,16 @@ use crate::{
     utils,
 };
 
-// safe mode and the crash bisect. design: _docs/recovery-and-diagnostics-plan.md. nothing here runs while the player
-// plays: a marker at start, one write per milestone, one at exit
-
 pub const SAFE_ARG: &str = "--safe-mode";
-// every subprocess inherits it, so renderer and gpu process apply the same session overrides
 pub const ENV: &str = "KUTE_RECOVERY";
 const BAD_STREAK_ASK: u32 = 2;
 const MAX_OUTCOMES: usize = 20;
-// a crash's time from start, times this, without a crash counts as "ran fine"
 const SURVIVE_FACTOR: u64 = 3;
-// when no crash time is known yet
 const FALLBACK_STARTUP_MS: u64 = 60_000;
 const FALLBACK_PLAY_MS: u64 = 15 * 60_000;
-// crashes this soon after start get tested by kute alone, later ones need the player to play
 const STARTUP_WINDOW_MS: u64 = 60_000;
-// a session that ran this long after the game loaded is good enough to remember, a match counts right away
 const KNOWN_GOOD_MS: u64 = 10 * 60_000;
 
-// switched back to their defaults in safe mode, next to userscripts, swaps, custom css and the hook going off
 const SAFE_DEFAULTS: [&str; 18] = [
     "uncapFps",
     "audioFix",
@@ -57,8 +48,8 @@ const SAFE_DEFAULTS: [&str; 18] = [
     "patchHighQoS",
 ];
 const SAFE_OFF: [&str; 5] = ["userscripts", "swapper", "customCss", "hardFlip", "laptopPowerBoost"];
+const JS_ENGINE: [&str; 2] = ["wideInlineCaches", "keyedLoadStubCache"];
 
-/// session only, never saved
 #[derive(Serialize, Deserialize, Default, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct Overrides {
@@ -100,9 +91,7 @@ enum Ended {
     Clean,
     Crashed,
     Renderer,
-    // ended without a word before the game loaded
     Early,
-    // ended without a word after it loaded: a crash, a kill or a pc shutdown, can't tell
     Unknown,
 }
 
@@ -119,7 +108,6 @@ enum Mode {
     Normal,
     Safe,
     Probe,
-    // the start after a verdict: the culprit stays off until the player decides, a startup crash would hide the result
     Result,
 }
 
@@ -132,7 +120,6 @@ struct Session {
     crashed: Option<String>,
     uptime_ms: Option<u64>,
     mode: Mode,
-    // the items this probe kept as the player has them
     probe: Option<Vec<usize>>,
     survived: bool,
 }
@@ -153,13 +140,11 @@ struct History {
     bad_streak: u32,
 }
 
-/// what a working setup looked like, compared against when the next crashes come
 #[derive(Serialize, Deserialize, Default, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
     kute: String,
     settings: Map<String, Value>,
-    // enabled scripts only, key -> crc32
     scripts: BTreeMap<String, String>,
     user_flags: Vec<String>,
     blocklist: String,
@@ -168,7 +153,6 @@ pub struct Snapshot {
     bundle: String,
 }
 
-/// one thing a test can switch back
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum Item {
@@ -184,9 +168,7 @@ pub enum Item {
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
 #[serde(rename_all = "camelCase")]
 enum Kind {
-    // crashes before the game loads, kute runs the tests by itself
     Startup,
-    // crashes while playing, every session is one test
     Play,
 }
 
@@ -208,7 +190,6 @@ struct Bisect {
 }
 
 static SESSION: Mutex<Option<Session>> = Mutex::new(None);
-// streak of bad sessions when no dialog could ask (linux, no comctl v6), the page offers it then
 static OFFER: Mutex<bool> = Mutex::new(false);
 
 fn dir() -> PathBuf {
@@ -294,7 +275,6 @@ pub fn snapshot() -> Snapshot {
             .as_bytes()),
         swaps,
         custom_css,
-        // only an auto-update build ever runs a downloaded bundle
         bundle: if cfg!(feature = "auto-update") {
             crc(&fs::read(utils::exe_dir().join("resources/bundle.js")).unwrap_or_default())
         } else {
@@ -321,10 +301,17 @@ fn engine_items(now: &Snapshot) -> Vec<Item> {
             });
         }
     }
+    for key in JS_ENGINE {
+        if now.settings.get(key).and_then(Value::as_bool).unwrap_or(true) {
+            items.push(Item::Setting {
+                key: key.to_string(),
+                value: false.into(),
+            });
+        }
+    }
     items
 }
 
-/// what a test can switch back: what changed since the setup that ran, or everything the player added without one
 pub fn candidates(now: &Snapshot, good: Option<&Snapshot>, defaults: &Map<String, Value>) -> Vec<Item> {
     let mut items: Vec<Item> = Vec::new();
     let mut push = |item: Item| {
@@ -362,7 +349,6 @@ pub fn candidates(now: &Snapshot, good: Option<&Snapshot>, defaults: &Map<String
             if !now.bundle.is_empty() && now.bundle != good.bundle {
                 push(Item::DownloadedBundle);
             }
-            // a new exe brings new engine code, the setup may not have changed at all
             if now.kute != good.kute {
                 for item in engine_items(now) {
                     push(item);
@@ -455,6 +441,12 @@ fn safe_overrides() -> Overrides {
     for key in SAFE_OFF {
         settings.insert(key.to_string(), false.into());
     }
+    for patch in app::PATCHES {
+        settings.insert(patch.setting.to_string(), false.into());
+    }
+    for key in JS_ENGINE {
+        settings.insert(key.to_string(), false.into());
+    }
     Overrides {
         settings,
         no_user_flags: true,
@@ -485,7 +477,6 @@ fn record(history: &mut History, session: &Session, ended: Ended) {
     });
     let excess = history.outcomes.len().saturating_sub(MAX_OUTCOMES);
     history.outcomes.drain(..excess);
-    // tests and safe mode are expected to crash sometimes, they say nothing about the player's setup
     if session.mode == Mode::Normal {
         if ended.bad() {
             history.bad_streak += 1;
@@ -495,7 +486,6 @@ fn record(history: &mut History, session: &Session, ended: Ended) {
     }
 }
 
-// a test's verdict, from the start after it or from its own clean exit. nothing when it ended too soon to say
 fn settle_probe(session: &Session, ended: Ended) {
     let (Some(active), Some(mut bisect)) = (session.probe.clone(), read::<Bisect>("bisect.json")) else {
         return;
@@ -542,8 +532,7 @@ fn new_bisect(history: &History) -> Option<Bisect> {
     })
 }
 
-// the linux host has no dialog yet, the page offers safe mode there
-#[cfg_attr(target_os = "linux", allow(dead_code))]
+#[cfg_attr(unix, allow(dead_code))]
 #[derive(PartialEq)]
 enum Choice {
     Normal,
@@ -557,7 +546,7 @@ fn shift_held() -> bool {
     unsafe { GetAsyncKeyState(VK_SHIFT.0 as i32) as u16 & 0x8000 != 0 }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 fn shift_held() -> bool {
     false
 }
@@ -569,7 +558,6 @@ fn ask(can_find: bool) -> Option<Choice> {
     const BTN_FIND: i32 = 201;
     const BTN_REPORT: i32 = 202;
     const BTN_NORMAL: i32 = 203;
-    // the dialog's activation context stays on its thread, the main thread goes on to create cef's windows
     std::thread::spawn(move || {
         let task_dialog = crate::modules::updater::load_task_dialog()?;
         loop {
@@ -618,7 +606,6 @@ fn ask(can_find: bool) -> Option<Choice> {
                 BTN_REPORT => {
                     crate::modules::diagnostics::save_without_page();
                 }
-                // start normally, or the dialog closed
                 _ => return Some(Choice::Normal),
             }
         }
@@ -628,7 +615,7 @@ fn ask(can_find: bool) -> Option<Choice> {
     .flatten()
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 fn ask(_can_find: bool) -> Option<Choice> {
     None
 }
@@ -650,13 +637,11 @@ fn clear_gpu_caches() {
 
 fn apply(overrides: Overrides) {
     if let Ok(text) = serde_json::to_string(&overrides) {
-        // before cef starts any thread that reads the environment
         unsafe { std::env::set_var(ENV, text) };
     }
     *OVERRIDES.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = Arc::new(overrides);
 }
 
-/// browser process, before anything reads a setting for cef: the last session's ending, the dialog, this session's overrides
 pub fn start() {
     let mut history: History = read("history.json").unwrap_or_default();
     if let Some(previous) = read::<Session>("session.json") {
@@ -775,15 +760,13 @@ fn check_survival() {
     debug_print!("recovery: this test ran fine");
     match bisect.kind {
         Kind::Startup => restart_later(None),
-        // the linux host has no main browser lookup yet, the page sees it on its next load
         #[cfg(windows)]
         Kind::Play => crate::bridge::post_json_to_main_later(json!({ "recovery": page_info() }).to_string()),
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         Kind::Play => {}
     }
 }
 
-/// a renderer that died on its own. a test restarts into the next one
 pub fn renderer_crashed() {
     let mut guard = SESSION.lock().unwrap();
     let Some(session) = guard.as_mut() else { return };
@@ -797,7 +780,6 @@ pub fn renderer_crashed() {
     }
 }
 
-/// panic hook and crash filter: never blocks, never panics. true when a test continues by itself and no box should show
 pub fn on_crash(reason: &str) -> bool {
     let Ok(mut guard) = SESSION.try_lock() else { return false };
     let Some(session) = guard.as_mut() else { return false };
@@ -821,7 +803,6 @@ pub fn on_crash(reason: &str) -> bool {
     true
 }
 
-/// end of main: the session ended the regular way
 pub fn clean_exit() {
     let Some(session) = SESSION.lock().unwrap().take() else { return };
     let ended = if session.renderer_crashes > 0 { Ended::Renderer } else { Ended::Clean };
@@ -863,7 +844,6 @@ mod task {
     }
 }
 
-// Some(true): into safe mode, Some(false): out of it, None: as started
 fn restart_now(safe: Option<bool>) {
     {
         let mut args = crate::LAUNCH_ARGS.lock().unwrap();
@@ -903,7 +883,6 @@ fn fixable(item: &Item) -> bool {
     matches!(item, Item::Setting { .. } | Item::Script { .. } | Item::Swaps | Item::CustomCss)
 }
 
-/// what the page shows: a safe mode banner, a test's progress, a result, or the offer when no dialog could ask
 pub fn page_info() -> Value {
     let session = SESSION.lock().unwrap().clone();
     let Some(session) = session else { return Value::Null };
@@ -958,7 +937,6 @@ fn apply_culprits(bisect: &Bisect) {
     config::save_soon();
 }
 
-/// recovery-<command> from the page
 pub fn command(command: &str) {
     match command {
         "safe" => restart_now(Some(true)),
@@ -994,7 +972,6 @@ pub fn command(command: &str) {
     }
 }
 
-/// for the diagnostics report
 pub fn report() -> Value {
     json!({
         "session": *SESSION.lock().unwrap(),
@@ -1052,7 +1029,7 @@ mod tests {
         now.kute = "1.1.0".to_string();
         let items = candidates(&now, Some(&good), &Map::new());
         let patches_on = app::PATCHES.iter().filter(|patch| patch.default).count();
-        assert_eq!(items.len(), patches_on + usize::from(cfg!(windows)));
+        assert_eq!(items.len(), patches_on + JS_ENGINE.len() + usize::from(cfg!(windows)));
         assert!(items.iter().all(|item| matches!(item, Item::Setting { value: Value::Bool(false), .. })));
     }
 

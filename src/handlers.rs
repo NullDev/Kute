@@ -3,9 +3,11 @@ use cef::{rc::*, *};
 use std::sync::{LazyLock, Mutex, mpsc};
 
 #[cfg(windows)]
-type OsKeyEvent = sys::MSG;
+type OsKeyEvent<'a> = Option<&'a mut sys::MSG>;
 #[cfg(target_os = "linux")]
-type OsKeyEvent = sys::XEvent;
+type OsKeyEvent<'a> = Option<&'a mut sys::XEvent>;
+#[cfg(target_os = "macos")]
+type OsKeyEvent<'a> = *mut u8;
 
 static PENDING_ARGS: Mutex<Option<String>> = Mutex::new(None);
 
@@ -114,6 +116,9 @@ wrap_resource_request_handler! {
             if modules::bench::active() && url.contains(modules::bench::BENCH_PATH) {
                 return modules::resource::serve("text/html", modules::bench::STUB_PAGE.as_bytes().to_vec());
             }
+            if let Some(page) = modules::sites::picker_page(&url) {
+                return modules::resource::serve("text/html", page);
+            }
             if let Some(bytes) = modules::swapper::swap_for(&url) {
                 debug_print!("handlers: swapping {url}");
                 let filename = utils::krunker_path(&url).unwrap_or("");
@@ -173,6 +178,7 @@ wrap_request_handler! {
                 && frame.is_main() != 0
             {
                 modules::swapper::rescan();
+                app::set_page_leaving(true);
             }
             0
         }
@@ -241,7 +247,7 @@ wrap_keyboard_handler! {
             &self,
             browser: Option<&mut Browser>,
             event: Option<&KeyEvent>,
-            _os_event: Option<&mut OsKeyEvent>,
+            _os_event: OsKeyEvent<'_>,
             _is_keyboard_shortcut: Option<&mut ::std::os::raw::c_int>,
         ) -> ::std::os::raw::c_int {
             let (Some(browser), Some(event)) = (browser, event) else { return 0 };
@@ -298,6 +304,10 @@ wrap_permission_handler! {
             callback: Option<&mut MediaAccessCallback>,
         ) -> ::std::os::raw::c_int {
             let Some(callback) = callback else { return 0 };
+            if modules::sites::main_mode() == modules::sites::Mode::Site {
+                callback.cancel();
+                return 1;
+            }
             callback.cont(requested_permissions);
             1
         }
@@ -307,11 +317,13 @@ wrap_permission_handler! {
             _browser: Option<&mut Browser>,
             _prompt_id: u64,
             _requesting_origin: Option<&CefString>,
-            _requested_permissions: u32,
+            requested_permissions: u32,
             callback: Option<&mut PermissionPromptCallback>,
         ) -> ::std::os::raw::c_int {
             let Some(callback) = callback else { return 0 };
-            callback.cont(PermissionRequestResult::ACCEPT);
+            let locks = i64::from(PermissionRequestTypes::POINTER_LOCK.get_raw()) | i64::from(PermissionRequestTypes::KEYBOARD_LOCK.get_raw());
+            let refused = modules::sites::main_mode() == modules::sites::Mode::Site && i64::from(requested_permissions) & !locks != 0;
+            callback.cont(if refused { PermissionRequestResult::DENY } else { PermissionRequestResult::ACCEPT });
             1
         }
     }
@@ -380,10 +392,67 @@ wrap_drag_handler! {
     }
 }
 
+wrap_load_handler! {
+    struct KuteLoadHandler;
+
+    impl LoadHandler {
+        fn on_loading_state_change(
+            &self,
+            browser: Option<&mut Browser>,
+            is_loading: ::std::os::raw::c_int,
+            _can_go_back: ::std::os::raw::c_int,
+            _can_go_forward: ::std::os::raw::c_int,
+        ) {
+            if let Some(browser) = browser
+                && browser.is_popup() == 0
+                && is_loading == 0
+            {
+                debug_print!("handlers: page loading stopped");
+                app::set_page_leaving(false);
+            }
+        }
+
+        fn on_load_start(&self, browser: Option<&mut Browser>, frame: Option<&mut Frame>, _transition_type: TransitionType) {
+            let (Some(browser), Some(frame)) = (browser, frame) else { return };
+            if browser.is_popup() == 0 && frame.is_main() != 0 {
+                modules::sites::document_started(browser, &utils::cef_to_string(&frame.url()));
+            }
+        }
+
+        fn on_load_end(&self, browser: Option<&mut Browser>, frame: Option<&mut Frame>, _http_status_code: ::std::os::raw::c_int) {
+            let (Some(browser), Some(frame)) = (browser, frame) else { return };
+            if browser.is_popup() == 0 && frame.is_main() != 0 {
+                modules::sites::document_loaded(browser);
+            }
+        }
+
+        fn on_load_error(
+            &self,
+            browser: Option<&mut Browser>,
+            frame: Option<&mut Frame>,
+            error_code: Errorcode,
+            _error_text: Option<&CefString>,
+            failed_url: Option<&CefString>,
+        ) {
+            let (Some(browser), Some(frame)) = (browser, frame) else { return };
+            if browser.is_popup() == 0 && frame.is_main() != 0 && error_code != Errorcode::ABORTED {
+                modules::sites::load_failed(browser, &utils::cef_str(failed_url));
+            }
+        }
+    }
+}
+
 wrap_display_handler! {
     struct KuteDisplayHandler;
 
     impl DisplayHandler {
+        fn on_address_change(&self, browser: Option<&mut Browser>, frame: Option<&mut Frame>, url: Option<&CefString>) {
+            let (Some(browser), Some(frame)) = (browser, frame) else { return };
+            if browser.is_popup() == 0 && frame.is_main() != 0 {
+                modules::sites::main_navigated(browser, &utils::cef_str(url));
+            }
+        }
+
         fn on_console_message(
             &self,
             _browser: Option<&mut Browser>,
@@ -417,7 +486,7 @@ wrap_life_span_handler! {
             _target_url: Option<&CefString>,
             _target_frame_name: Option<&CefString>,
             _target_disposition: WindowOpenDisposition,
-            _user_gesture: ::std::os::raw::c_int,
+            user_gesture: ::std::os::raw::c_int,
             popup_features: Option<&PopupFeatures>,
             window_info: Option<&mut WindowInfo>,
             client: Option<&mut Option<Client>>,
@@ -427,6 +496,10 @@ wrap_life_span_handler! {
         ) -> ::std::os::raw::c_int {
             let url = utils::cef_str(_target_url);
             debug_print!("handlers: popup requested for {url}");
+            if user_gesture == 0 && modules::sites::main_mode() == modules::sites::Mode::Site {
+                debug_print!("handlers: popup without a click refused");
+                return 1;
+            }
             if window::is_mod_page(&url) && window::has_main_browser() {
                 let mut task = LoadInMainTask::new(url);
                 post_task(ThreadId::UI, Some(&mut task));
@@ -506,6 +579,10 @@ wrap_client! {
             Some(KuteLifeSpanHandler::new())
         }
 
+        fn load_handler(&self) -> Option<LoadHandler> {
+            Some(KuteLoadHandler::new())
+        }
+
         fn request_handler(&self) -> Option<RequestHandler> {
             Some(KuteRequestHandler::new())
         }
@@ -539,7 +616,7 @@ fn handle_accounts_message(browser: &Browser, message: &str) {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 fn handle_accounts_message(browser: &Browser, message: &str) {
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
     let browser_id = browser.identifier();
@@ -556,7 +633,7 @@ fn handle_accounts_message(browser: &Browser, message: &str) {
     });
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 wrap_task! {
     struct EvaluateTask {
         browser_id: i32,
@@ -798,8 +875,8 @@ pub fn open_documents_subpath(target: &str) {
     };
     #[cfg(windows)]
     std::process::Command::new("explorer.exe").arg(path_to_open).spawn().ok();
-    #[cfg(target_os = "linux")]
-    crate::linux::sys::open(path_to_open);
+    #[cfg(unix)]
+    crate::platform::sys::open(path_to_open);
 }
 
 pub fn open_in_default_browser(url: &str) {
@@ -809,8 +886,8 @@ pub fn open_in_default_browser(url: &str) {
     if !allowed || url.chars().any(|c| c.is_whitespace() || c == '"') {
         return;
     }
-    #[cfg(target_os = "linux")]
-    crate::linux::sys::open(url);
+    #[cfg(unix)]
+    crate::platform::sys::open(url);
     #[cfg(windows)]
     {
         use windows::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
@@ -821,12 +898,59 @@ pub fn open_in_default_browser(url: &str) {
     }
 }
 
+pub fn apply_setting(browser: &Browser, setting: &str, value: &str) {
+    crate::CONFIG.lock().unwrap().set(setting, parse_web_message_value(value));
+    crate::config::save_soon();
+
+    if setting == "disableOnlineFeatures" {
+        modules::blocklist::set_online_off(value == "true");
+        modules::online::recheck();
+    }
+    if setting == "disableCats" {
+        modules::blocklist::set_cats_off(value == "true");
+    }
+    if setting == "laptopPowerBoost" {
+        if value == "true" {
+            modules::power::boost()
+        } else {
+            modules::power::restore()
+        }
+    }
+    if setting == "swapper" {
+        queue_manager_message(browser, "swapper-list");
+    }
+    if setting == "performanceMode" {
+        modules::blocklist::set_cats_off(config("disableCats", true));
+        queue_manager_message(browser, "swapper-list");
+    }
+    if setting == "gameFpsLimit"
+        && let Ok(fps_limit) = value.parse::<u64>()
+    {
+        app::set_game_fps_limit(fps_limit);
+    }
+    if setting == "menuFpsLimit"
+        && let Ok(fps_limit) = value.parse::<u64>()
+    {
+        app::set_menu_fps_limit(fps_limit);
+    }
+}
+
 pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str) {
     if message_string.len() > 300 {
         let cut = (0..=300).rev().find(|&index| message_string.is_char_boundary(index)).unwrap_or(0);
         debug_print!("web message: {}... ({} bytes)", &message_string[..cut], message_string.len());
     } else {
         debug_print!("web message: {message_string}");
+    }
+    if let Some(url) = message_string.strip_prefix("site-open ") {
+        modules::sites::open(url);
+        return;
+    }
+    if message_string == "site-icons" {
+        if is_krunker_frame(frame) {
+            modules::site_icons::request(browser.identifier());
+        }
+        return;
     }
     if let Some(rest) = message_string.strip_prefix("icon-urls ") {
         if rest.len() <= 16 * 1024
@@ -841,6 +965,10 @@ pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str
             && value.len() <= 16 * 1024
             && let Ok(value) = serde_json::from_str::<serde_json::Value>(value)
         {
+            if modules::sites::owns(setting) {
+                modules::sites::store(setting, &value);
+                return;
+            }
             crate::CONFIG.lock().unwrap().set(setting, value);
             crate::config::save_soon();
             if setting == "hotkeys" {
@@ -893,7 +1021,9 @@ pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str
         return;
     }
     if let Some(rest) = message_string.strip_prefix("accounts-") {
-        handle_accounts_message(browser, rest);
+        if is_krunker_frame(frame) {
+            handle_accounts_message(browser, rest);
+        }
         return;
     }
     if message_string == "spotify-start" {
@@ -938,41 +1068,7 @@ pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str
     let parts: Vec<&str> = message_string.split(", ").map(|s| s.trim()).collect();
 
     match parts.as_slice() {
-        ["set-config", setting, value] => {
-            crate::CONFIG.lock().unwrap().set(setting, parse_web_message_value(value));
-            crate::config::save_soon();
-
-            if *setting == "disableOnlineFeatures" {
-                modules::blocklist::set_online_off(*value == "true");
-            }
-            if *setting == "disableCats" {
-                modules::blocklist::set_cats_off(*value == "true");
-            }
-            if *setting == "laptopPowerBoost" {
-                if *value == "true" {
-                    modules::power::boost()
-                } else {
-                    modules::power::restore()
-                }
-            }
-            if *setting == "swapper" {
-                queue_manager_message(browser, "swapper-list");
-            }
-            if *setting == "performanceMode" {
-                modules::blocklist::set_cats_off(config("disableCats", true));
-                queue_manager_message(browser, "swapper-list");
-            }
-            if *setting == "gameFpsLimit"
-                && let Ok(fps_limit) = value.parse::<u64>()
-            {
-                app::set_game_fps_limit(fps_limit);
-            }
-            if *setting == "menuFpsLimit"
-                && let Ok(fps_limit) = value.parse::<u64>()
-            {
-                app::set_menu_fps_limit(fps_limit);
-            }
-        }
+        ["set-config", setting, value] => apply_setting(browser, setting, value),
         ["obs-plugin", value] => {
             let install = value.parse::<bool>().unwrap_or(false);
             modules::obs::set_plugin_installed(frame, install);
@@ -1008,7 +1104,7 @@ pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str
             };
             #[cfg(windows)]
             bridge::post_json(browser, &answer());
-            #[cfg(target_os = "linux")]
+            #[cfg(unix)]
             {
                 let browser_id = browser.identifier();
                 std::thread::spawn(move || bridge::post_json_later(browser_id, answer()));
@@ -1055,7 +1151,7 @@ pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str
         ["get-present-intervals"] => {
             #[cfg(windows)]
             let hook = config("hardFlip", true);
-            #[cfg(target_os = "linux")]
+            #[cfg(unix)]
             let hook = true;
             let browser_id = browser.identifier();
             std::thread::spawn(move || {
@@ -1092,19 +1188,19 @@ pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str
         ["restart"] => {
             modules::lifecycle::restart();
         }
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         ["update-state"] => {
             modules::updater::send_state(browser);
         }
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         ["update-install"] => {
             modules::updater::install();
         }
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         ["update-restart"] => {
             modules::updater::restart();
         }
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         ["update-page"] => {
             open_in_default_browser(constants::RELEASE_PAGE_URL);
         }
@@ -1132,7 +1228,7 @@ pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str
         ["rpc-update", part1, part2] => {
             modules::discord::update(format!("{} on {}", part1, part2));
         }
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         ["ramp-wheel", direction] => {
             modules::input::ramp_wheel(browser, direction.parse::<i32>().unwrap_or(0) > 0);
         }

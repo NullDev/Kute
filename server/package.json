@@ -2,7 +2,7 @@
     "name": "kute-server",
     "version": "1.2.1",
     "private": "true",
-    "description": "The Metadata Server for the Kute Client",
+    "description": "The API Server and Website for Kute",
     "keywords": ["browser-game", "cute", "krunker", "krunker-client", "krunkerio", "kute", "nulldev"],
     "homepage": "https://github.com/NullDev/Kute#readme",
     "packageManager": "bun@1.4.2",
@@ -13,7 +13,7 @@
         "type": "git",
         "url": "git+https://github.com/NullDev/Kute.git"
     },
-    "license": "SEE LICENSE IN LICENSE",
+    "license": "UNLICENSED",
     "engines": {
         "bun": ">=1.4.2"
     },

@@ -1,5 +1,5 @@
 import path from "node:path";
-import { readFile } from "node:fs/promises";
+import { appendFile, readFile } from "node:fs/promises";
 import { build, transform } from "esbuild";
 
 /**
@@ -49,9 +49,32 @@ export const popupScriptPlugin = {
     },
 };
 
-console.log("Starting esbuild process...");
-await build({
-    entryPoints: ["./src/frontend/main.ts"],
+/**
+ * `import settings from "site-settings"` gives the settings that also apply to other games, as an array.
+ *
+ * @type {import("esbuild").Plugin}
+ */
+export const siteSettingsPlugin = {
+    name: "siteSettingsPlugin",
+    setup(pluginBuild){
+        pluginBuild.onResolve({ filter: /^site-settings$/ }, () => ({
+            path: path.resolve("./src/cSettings.json"),
+            namespace: "site-settings",
+        }));
+        pluginBuild.onLoad({ filter: /.*/, namespace: "site-settings" }, async(args) => {
+            const settings = JSON.parse(await readFile(args.path, "utf8"));
+            const shared = Object.values(settings).filter((setting) => setting.sites === true);
+            return { loader: "json", contents: JSON.stringify(shared), watchFiles: [args.path] };
+        });
+    },
+};
+
+const SITE_MARKER = "//#kute-site:";
+
+/**
+ * @type {import("esbuild").BuildOptions}
+ */
+const options = {
     bundle: true,
     minify: true,
     format: "iife",
@@ -64,13 +87,17 @@ await build({
         ".webp": "dataurl",
         ".ogg": "base64",
     },
-    outfile: "./target/bundle.js",
-    plugins: [textMinifyPlugin, minifyCSS, popupScriptPlugin],
-})
-    .then(() => {
-        console.log("Build completed successfully!");
-    })
-    .catch((error) => {
-        console.error("Build failed:", error);
-        process.exit(1);
-    });
+    plugins: [textMinifyPlugin, minifyCSS, popupScriptPlugin, siteSettingsPlugin],
+};
+
+console.log("Starting esbuild process...");
+try {
+    const site = await build({ ...options, entryPoints: ["./src/frontend/site/main.ts"], write: false });
+    await build({ ...options, entryPoints: ["./src/frontend/main.ts"], outfile: "./target/bundle.js" });
+    await appendFile("./target/bundle.js", `${SITE_MARKER}${Buffer.from(site.outputFiles[0].contents).toString("base64")}\n`);
+    console.log("Build completed successfully!");
+}
+catch (error){
+    console.error("Build failed:", error);
+    process.exit(1);
+}

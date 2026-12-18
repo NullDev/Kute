@@ -406,8 +406,15 @@ pub fn close_all() {
     }
 }
 
+fn on_site(browser: &Browser) -> bool {
+    browser
+        .main_frame()
+        .is_some_and(|frame| modules::sites::mode_of(&utils::cef_to_string(&frame.url())) == modules::sites::Mode::Site)
+}
+
 pub fn handle_accelerator_key(browser: &Browser, action: Action) {
     match action {
+        Action::NewLobby | Action::Matchmaker if on_site(browser) => {}
         Action::Matchmaker if utils::config("matchmaker", true) => {}
         Action::NewLobby | Action::Matchmaker => {
             modules::devtools::set_cpu_throttling(browser, 1.0);
@@ -482,7 +489,7 @@ pub fn create_main_window() {
     if modules::bench::active() {
         create_browser(hwnd, &modules::bench::url());
     } else {
-        create_browser(hwnd, crate::constants::KRUNKER_URL);
+        create_browser(hwnd, &modules::sites::start_url());
     }
 }
 
@@ -918,6 +925,9 @@ unsafe extern "system" fn wnd_proc_main(hwnd: HWND, msg: u32, wparam: WPARAM, lp
                 let data: &[u8] = slice::from_raw_parts(cds.lpData as *const u8, cds.cbData as usize);
                 if let Ok(mut string) = String::from_utf8(data.to_vec()) {
                     debug_print!("window: args from another instance: {string}");
+                    if modules::sites::take_args(&string) {
+                        return LRESULT(1);
+                    }
                     string = serde_json::to_string(&string).unwrap_or_else(|_| String::new());
                     if let Some(browser) = window.browser.as_ref() {
                         bridge::post_json(browser, &format!("{{\"args\":{}}}", string));

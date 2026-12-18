@@ -20,11 +20,13 @@ pub fn init_fs() -> result::Result<(), io::Error> {
     let swap_dir = client_dir.join("swapper");
     let scripts_dir = client_dir.join("scripts").join("social");
 
+    #[cfg(not(target_os = "macos"))]
     let resources_dir = utils::exe_dir().join("resources");
 
     fs::create_dir_all(&swap_dir)?;
     fs::create_dir_all(swap_dir.join("css"))?;
     fs::create_dir_all(&scripts_dir)?;
+    #[cfg(not(target_os = "macos"))]
     fs::create_dir_all(&resources_dir)?;
     Ok(())
 }
@@ -74,7 +76,7 @@ fn initial_fps_limit() -> u64 {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 pub fn create_frame_timing_mapping() {
     let Ok(name) = std::ffi::CString::new(format!("/{}", modules::bench::timing_mapping_name())) else {
         return;
@@ -84,7 +86,11 @@ pub fn create_frame_timing_mapping() {
         if fd < 0 {
             return;
         }
-        if libc::ftruncate(fd, SHARED_STATS_SIZE as libc::off_t) == 0 {
+        let sized = libc::ftruncate(fd, SHARED_STATS_SIZE as libc::off_t) == 0 || {
+            let mut info: libc::stat = std::mem::zeroed();
+            libc::fstat(fd, &mut info) == 0 && info.st_size >= SHARED_STATS_SIZE as libc::off_t
+        };
+        if sized {
             let view = libc::mmap(
                 std::ptr::null_mut(),
                 SHARED_STATS_SIZE,
@@ -103,7 +109,7 @@ pub fn create_frame_timing_mapping() {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 pub fn remove_frame_timing_mapping() {
     if let Ok(name) = std::ffi::CString::new(format!("/{}", modules::bench::timing_mapping_name())) {
         unsafe { libc::shm_unlink(name.as_ptr()) };
@@ -135,6 +141,7 @@ pub fn set_target_fps(fps_limit: u64) {
 static GAME_FPS_LIMIT: AtomicU64 = AtomicU64::new(0);
 static MENU_FPS_LIMIT: AtomicU64 = AtomicU64::new(0);
 static IN_MENU: AtomicBool = AtomicBool::new(true);
+static PAGE_LEAVING: AtomicBool = AtomicBool::new(false);
 
 pub fn effective_fps_limit(game: u64, menu: u64, in_menu: bool) -> u64 {
     match (in_menu, game, menu) {
@@ -146,6 +153,10 @@ pub fn effective_fps_limit(game: u64, menu: u64, in_menu: bool) -> u64 {
 
 fn apply_fps_limit() {
     if modules::bench::active() {
+        return;
+    }
+    if PAGE_LEAVING.load(Ordering::Relaxed) {
+        set_target_fps(0);
         return;
     }
     set_target_fps(effective_fps_limit(
@@ -163,6 +174,12 @@ pub fn set_game_fps_limit(fps_limit: u64) {
 pub fn set_menu_fps_limit(fps_limit: u64) {
     MENU_FPS_LIMIT.store(fps_limit, Ordering::Relaxed);
     apply_fps_limit();
+}
+
+pub fn set_page_leaving(leaving: bool) {
+    if PAGE_LEAVING.swap(leaving, Ordering::Relaxed) != leaving {
+        apply_fps_limit();
+    }
 }
 
 pub fn set_in_menu(in_menu: bool) {
@@ -223,7 +240,7 @@ pub fn render_adapter() -> u64 {
 pub fn hook_state() -> serde_json::Value {
     #[cfg(windows)]
     let loaded = modules::bench::hook_override().unwrap_or_else(|| *HOOK_AT_START.get().unwrap_or(&true));
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     let loaded = true;
     if !loaded {
         return serde_json::json!({ "state": "off" });
@@ -248,6 +265,7 @@ pub fn render_stats() -> Option<(u64, u64)> {
 }
 
 static FLAGS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static PACING_BLOCKED: AtomicBool = AtomicBool::new(false);
 
 fn angle_backend_switch(option: &str) -> Option<&'static str> {
     match option {
@@ -278,7 +296,7 @@ pub fn load_flags() {
     if config("wideInlineCaches", true) {
         flags.insert(0, format!("--js-flags={}", crate::constants::WIDE_INLINE_CACHES));
     }
-    if cfg!(windows) && config("keyedLoadStubCache", true) {
+    if config("keyedLoadStubCache", true) {
         flags.insert(0, format!("--js-flags={}", crate::constants::KEYED_LOAD_STUB_CACHE));
     }
     if let Some(bench) = modules::bench::config() {
@@ -295,10 +313,12 @@ pub fn load_flags() {
     if config("disableOnlineFeatures", false) {
         flags.push("--host-resolver-rules=MAP kute.lol ~NOTFOUND, MAP *.kute.lol ~NOTFOUND".to_string());
     }
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     flags.push("--enable-features=KutePresentStats".to_string());
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     flags.push("--enable-features=KuteNoExclusiveAccessBubble".to_string());
+    #[cfg(target_os = "macos")]
+    flags.push("--disable-features=AsyncDns".to_string());
     if modules::bench::config().is_none() {
         for patch in PATCHES {
             flags.push(patch.flag(config(patch.setting, patch.default)));
@@ -426,9 +446,20 @@ pub fn feature_enabled(name: &str) -> bool {
     listed("--enable-features=") && !listed("--disable-features=")
 }
 
+pub fn frame_limiter() -> &'static str {
+    if PACING_BLOCKED.load(Ordering::Relaxed) {
+        "page"
+    } else if feature_enabled("KuteFrameLimiter") {
+        "viz"
+    } else {
+        "hook"
+    }
+}
+
 pub fn prepare_profile() {
     let profile_dir = cache_dir().join("Default");
-    if let Ok(entries) = fs::read_dir(profile_dir.join("Sessions")) {
+    for sessions in ["Sessions", "Sessions_Encrypted"] {
+        let Ok(entries) = fs::read_dir(profile_dir.join(sessions)) else { continue };
         for entry in entries.flatten() {
             fs::remove_file(entry.path()).ok();
         }
@@ -537,7 +568,7 @@ fn merge_list_switch(cmd: &mut CommandLine, key: &str, value: &str) {
     cmd.append_switch_with_value(Some(&name), Some(&CefString::from(joined.as_str())));
 }
 
-fn merge_spaced_switch(cmd: &mut CommandLine, key: &str, value: &str) {
+fn merge_js_flags(cmd: &mut CommandLine, key: &str, value: &str) {
     let name = CefString::from(key);
     let existing = if cmd.has_switch(Some(&name)) != 0 {
         utils::cef_to_string(&cmd.switch_value(Some(&name)))
@@ -547,7 +578,7 @@ fn merge_spaced_switch(cmd: &mut CommandLine, key: &str, value: &str) {
     let joined = if existing.is_empty() {
         value.to_string()
     } else {
-        format!("{existing} {value}")
+        format!("{existing},{value}")
     };
     cmd.append_switch_with_value(Some(&name), Some(&CefString::from(joined.as_str())));
 }
@@ -562,6 +593,8 @@ wrap_browser_process_handler! {
                 return;
             }
 
+            modules::sites::seed_presets();
+            modules::sites::remember_start();
             if config("discordRPC", true) {
                 modules::discord::start();
             }
@@ -601,7 +634,7 @@ wrap_app! {
                 let flag = flag.trim_start_matches("--");
                 match flag.split_once('=') {
                     Some((k, v)) if k == "disable-features" || k == "enable-features" => merge_list_switch(cmd, k, v),
-                    Some((k, v)) if k == "js-flags" => merge_spaced_switch(cmd, k, v),
+                    Some((k, v)) if k == "js-flags" => merge_js_flags(cmd, k, v),
                     Some((k, v)) => cmd.append_switch_with_value(Some(&CefString::from(k)), Some(&CefString::from(v))),
                     None => cmd.append_switch(Some(&CefString::from(flag))),
                 }
@@ -609,8 +642,12 @@ wrap_app! {
             cmd.append_switch(Some(&CefString::from("disable-pinch")));
             cmd.append_switch(Some(&CefString::from("no-startup-window")));
             cmd.append_switch(Some(&CefString::from("hide-crash-restore-bubble")));
-            #[cfg(target_os = "linux")]
+            merge_list_switch(cmd, "disable-features", "UseActionsForBrowserCommands");
+            merge_list_switch(cmd, "disable-features", "OverscrollHistoryNavigation");
+            #[cfg(unix)]
             cmd.append_switch(Some(&CefString::from("no-first-run")));
+            #[cfg(target_os = "macos")]
+            cmd.append_switch(Some(&CefString::from("use-mock-keychain")));
             #[cfg(target_os = "linux")]
             if cmd.has_switch(Some(&CefString::from("ozone-platform"))) == 0 && use_x11() {
                 cmd.append_switch_with_value(Some(&CefString::from("ozone-platform")), Some(&CefString::from("x11")));
@@ -618,6 +655,7 @@ wrap_app! {
             #[cfg(target_os = "linux")]
             if utils::cef_to_string(&cmd.switch_value(Some(&CefString::from("ozone-platform")))) != "x11" {
                 merge_list_switch(cmd, "disable-features", "KuteFramePacing");
+                PACING_BLOCKED.store(true, Ordering::Relaxed);
             }
         }
     }

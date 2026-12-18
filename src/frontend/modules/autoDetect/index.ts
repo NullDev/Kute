@@ -1,6 +1,6 @@
 import panelHtml from "../../components/autoDetect.html";
 import { kute } from "../../client";
-import { hostLobby, inRoom, spawn } from "../privateMatch";
+import { hostLobby, inRoom, spawn } from "../shared/privateMatch";
 import { checkCompMode, request } from "../../utils";
 import { cancel as cancelBench, currentPipeline, measureCaps, PIPELINE, searchPipeline, type Pipeline, type PipelineRow, type PipelineSearch } from "./clientBench";
 import { decide, MIN_RESOLUTION, SIGNIFICANT_SETTING, type MeasuredSetting, type QualityPlan } from "./decide";

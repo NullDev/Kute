@@ -14,13 +14,11 @@ use windows::core::{HSTRING, w};
 
 const ARG: &str = "--set-dev-token=";
 const FILE_VERSION: u32 = 1;
-// account store blobs don't decrypt here
 const ENTROPY: &[u8] = b"kute-dev-v1";
 const MAX_USER: usize = 32;
 const MIN_TOKEN: usize = 32;
 const MAX_TOKEN: usize = 256;
 
-// hex encoded DPAPI blobs
 #[derive(Serialize, Deserialize)]
 struct Store {
     version: u32,
@@ -51,8 +49,7 @@ fn message(text: &str, error: bool) {
     unsafe { MessageBoxW(None, &HSTRING::from(text), w!("Kute"), MB_OK | style) };
 }
 
-// a cli flag, the terminal that ran it reads the answer
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 fn message(text: &str, _error: bool) {
     eprintln!("{text}");
 }
@@ -62,12 +59,11 @@ fn protect(text: &str) -> Option<String> {
     dpapi::protect(text, ENTROPY, w!("kute developer"))
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 fn protect(text: &str) -> Option<String> {
     dpapi::protect(text, ENTROPY, "kute developer")
 }
 
-// "--set-dev-token=<username>:<token>" stores, empty value forgets
 pub fn handle_cli_flags() -> bool {
     let Some(value) = std::env::args().find_map(|arg| arg.strip_prefix(ARG).map(str::to_string)) else {
         return false;
@@ -117,8 +113,7 @@ pub fn proof(nonce: &str, game: &str, hash: &str) -> Option<(String, String)> {
     Some((user, dpapi::hex(&hmac_sha256(token.as_bytes(), data.as_bytes())?)))
 }
 
-// rfc 2104
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 fn hmac_sha256(key: &[u8], data: &[u8]) -> Option<[u8; 32]> {
     use sha2::{Digest, Sha256};
     let mut block = [0u8; 64];
@@ -161,7 +156,6 @@ mod tests {
     fn hmac_matches_rfc_4231() {
         let digest = super::hmac_sha256(b"Jefe", b"what do ya want for nothing?").unwrap();
         assert_eq!(super::dpapi::hex(&digest), "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
-        // key longer than the block gets hashed first (test case 6)
         let digest = super::hmac_sha256(&[0xaa; 131], b"Test Using Larger Than Block-Size Key - Hash Key First").unwrap();
         assert_eq!(super::dpapi::hex(&digest), "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54");
     }

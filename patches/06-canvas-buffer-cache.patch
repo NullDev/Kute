@@ -1,5 +1,5 @@
 diff --git a/third_party/blink/renderer/platform/graphics/gpu/drawing_buffer.cc b/third_party/blink/renderer/platform/graphics/gpu/drawing_buffer.cc
-index d89285c45b..06864eb1d1 100644
+index 9b093117dd..a9f9462d33 100644
 --- a/third_party/blink/renderer/platform/graphics/gpu/drawing_buffer.cc
 +++ b/third_party/blink/renderer/platform/graphics/gpu/drawing_buffer.cc
 @@ -38,6 +38,7 @@
@@ -27,13 +27,14 @@ index d89285c45b..06864eb1d1 100644
  const float kResourceAdjustedRatio = 0.5;
  
  bool g_should_fail_drawing_buffer_creation_for_testing = false;
-@@ -704,6 +715,9 @@ void DrawingBuffer::MailboxReleasedGpu(scoped_refptr<ColorBuffer> color_buffer,
-   // Creation of image backed mailboxes is very expensive, so be less
-   // aggressive about pruning them. Pruning is done in FIFO order.
-   size_t cache_limit = kDefaultColorBufferCacheLimit;
-+  if (base::FeatureList::IsEnabled(kKuteCanvasBufferCache)) {
-+    cache_limit = std::max<size_t>(cache_limit, kKuteCanvasBufferCacheCount.Get());
-+  }
-   if (color_buffer->shared_image->usage().Has(
-           gpu::SHARED_IMAGE_USAGE_SCANOUT)) {
-     cache_limit = 4;
+@@ -1454,6 +1465,10 @@ bool DrawingBuffer::ReallocateDefaultFramebuffer(const gfx::Size& size,
+   if (!color_buffer_pool_) {
+     gpu::SharedImageInterface* sii = ContextProvider()->SharedImageInterface();
+     uint8_t max_pool_size = kDefaultColorBufferCacheLimit;
++    if (base::FeatureList::IsEnabled(kKuteCanvasBufferCache)) {
++      max_pool_size = static_cast<uint8_t>(
++          std::clamp<int>(kKuteCanvasBufferCacheCount.Get(), max_pool_size, 16));
++    }
+     if (info.usage.Has(gpu::SHARED_IMAGE_USAGE_SCANOUT)) {
+       max_pool_size = 4;
+     }

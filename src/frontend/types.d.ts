@@ -20,6 +20,28 @@ declare module "popup-script:*" {
     export default content;
 }
 
+/** the settings that also apply to other games, see siteSettingsPlugin in esbuild.config.mjs */
+declare module "site-settings" {
+    const content: {
+        id: string;
+        name: string;
+        type: string;
+        category: string;
+        defaultValue?: string | number | boolean;
+        description?: string;
+        needsRestart?: boolean;
+        liveWhenOn?: boolean;
+        hostFeature?: string;
+        site?: string;
+        platforms?: string[];
+        min?: number;
+        max?: number;
+        step?: number;
+        options?: string[];
+    }[];
+    export default content;
+}
+
 /** data url */
 declare module "*.webp" {
     const content: string;
@@ -86,9 +108,9 @@ interface Kute {
     /** absent on older exes */
     hostFeatures?: string[];
     /** the exe's os, absent on windows exes older than the linux port */
-    platform?: "windows" | "linux";
-    /** who holds the fps limit, "viz" = chromium (patch 08), absent or "hook" = the present hook with the busy wait fallback */
-    frameLimiter?: "viz" | "hook";
+    platform?: "windows" | "linux" | "macos";
+    /** who holds the fps limit, "viz" = chromium (patch 08), "page" = the busy wait from the first frame, absent or "hook" = the present hook with the busy wait fallback */
+    frameLimiter?: "viz" | "hook" | "page";
     /** restart-only settings as this process was started with, by setting id. a stored value that differs needs a restart */
     running?: Record<string, boolean>;
     /** this PC has a dev token, the token itself never leaves the host */
@@ -103,6 +125,7 @@ interface Kute {
     recovery?: RecoveryInfo;
     nukeCounter: { showOptions(): Promise<void> };
     customSky: { showOptions(): Promise<void> };
+    ambientTint: { showOptions(): Promise<void> };
     queueSound: { showOptions(): Promise<void> };
     hudEditor: { edit(): void; apply(): void };
     kuteIcons: { customize(): void; refresh(): void };
@@ -110,6 +133,7 @@ interface Kute {
     userscriptManager: { open(): void; masterChanged?: (on: boolean) => void };
     swapperManager: { open(): void };
     customCss: { open(): void };
+    otherGames: { open(): void };
 }
 
 interface KrunkerGameActivity {
@@ -131,8 +155,7 @@ declare var chrome: { webview: WebViewBridge };
 declare var closeClient: () => void;
 declare var OffCliV: boolean;
 declare var gameLoaded: boolean;
-
-// krunker globals
+declare var spectating: boolean | undefined;
 
 declare var windows: any[];
 declare var SOUND: KrunkerSound;

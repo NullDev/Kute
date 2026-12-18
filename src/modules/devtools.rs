@@ -3,7 +3,6 @@ use std::sync::atomic::{AtomicI32, AtomicU32, Ordering};
 
 static NEXT_ID: AtomicI32 = AtomicI32::new(1);
 
-// returns the message id the reply carries in on_dev_tools_method_result
 fn call(browser: &Browser, method: &str, params: Option<DictionaryValue>) -> i32 {
     let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
     let Some(host) = browser.host() else { return id };
@@ -28,7 +27,6 @@ pub fn clear_cache(browser: &Browser) {
 
     call(browser, "Network.clearBrowserCache", None);
     if let Some(params) = dictionary_value_create() {
-        // "*" is not a wildcard, it silently clears nothing
         params.set_string(Some(&CefString::from("origin")), Some(&CefString::from("https://krunker.io")));
         params.set_string(Some(&CefString::from("storageTypes")), Some(&CefString::from("all")));
         call(browser, "Storage.clearDataForOrigin", Some(params));
@@ -36,7 +34,6 @@ pub fn clear_cache(browser: &Browser) {
     browser.reload();
 }
 
-// trusted click (pointer lock needs a user gesture), doesn't move the real cursor
 pub fn click(browser: &Browser, x: i32, y: i32) {
     for event in ["mousePressed", "mouseReleased"] {
         let Some(params) = dictionary_value_create() else { return };
@@ -49,13 +46,11 @@ pub fn click(browser: &Browser, x: i32, y: i32) {
     }
 }
 
-// focuses the page's web contents, linux window.rs needs it after showing the page again
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 pub fn bring_to_front(browser: &Browser) {
     call(browser, "Page.bringToFront", None);
 }
 
-// one step of the linux input replay. under pointer lock the page sees the position differences as movementX/Y
 #[cfg(target_os = "linux")]
 pub fn mouse_event(browser: &Browser, kind: &str, x: i32, y: i32, held: bool) {
     let Some(params) = dictionary_value_create() else { return };
@@ -74,7 +69,6 @@ pub fn mouse_event(browser: &Browser, kind: &str, x: i32, y: i32, held: bool) {
     call(browser, "Input.dispatchMouseEvent", Some(params));
 }
 
-// page can't observe CDP, used to get secrets in without the bridge
 pub fn evaluate(browser: &Browser, expression: &str) {
     let Some(params) = dictionary_value_create() else { return };
     params.set_string(Some(&CefString::from("expression")), Some(&CefString::from(expression)));
@@ -82,7 +76,6 @@ pub fn evaluate(browser: &Browser, expression: &str) {
 }
 
 pub fn enable_network(browser: &Browser) {
-    // history capture reads the game's own list and purchase bodies, all far smaller
     let Some(params) = dictionary_value_create() else { return };
     params.set_int(Some(&CefString::from("maxPostDataSize")), 64 * 1024);
     call(browser, "Network.enable", Some(params));
@@ -99,4 +92,30 @@ pub fn add_document_script(browser: &Browser, source: &str) {
     params.set_string(Some(&CefString::from("source")), Some(&CefString::from(source)));
     params.set_bool(Some(&CefString::from("runImmediately")), 1);
     call(browser, "Page.addScriptToEvaluateOnNewDocument", Some(params));
+}
+
+pub fn frame_tree(browser: &Browser) -> i32 {
+    call(browser, "Page.getFrameTree", None)
+}
+
+pub fn create_isolated_world(browser: &Browser, frame_id: &str, name: &str) -> i32 {
+    let Some(params) = dictionary_value_create() else { return 0 };
+    params.set_string(Some(&CefString::from("frameId")), Some(&CefString::from(frame_id)));
+    params.set_string(Some(&CefString::from("worldName")), Some(&CefString::from(name)));
+    call(browser, "Page.createIsolatedWorld", Some(params))
+}
+
+pub fn add_binding(browser: &Browser, name: &str, context: i32) {
+    let Some(params) = dictionary_value_create() else { return };
+    params.set_string(Some(&CefString::from("name")), Some(&CefString::from(name)));
+    params.set_int(Some(&CefString::from("executionContextId")), context);
+    call(browser, "Runtime.addBinding", Some(params));
+}
+
+pub fn evaluate_in(browser: &Browser, expression: &str, context: i32) {
+    let Some(params) = dictionary_value_create() else { return };
+    params.set_string(Some(&CefString::from("expression")), Some(&CefString::from(expression)));
+    params.set_int(Some(&CefString::from("contextId")), context);
+    params.set_bool(Some(&CefString::from("silent")), 1);
+    call(browser, "Runtime.evaluate", Some(params));
 }

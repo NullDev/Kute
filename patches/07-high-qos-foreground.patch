@@ -1,8 +1,8 @@
 diff --git a/base/process/process_win.cc b/base/process/process_win.cc
-index c16ef42a3a..b6b2e3141b 100644
+index 6c683cfd9d..453ffa86e0 100644
 --- a/base/process/process_win.cc
 +++ b/base/process/process_win.cc
-@@ -36,6 +36,13 @@ namespace base {
+@@ -40,6 +40,13 @@ namespace base {
  // efficiency of a process/thread. EcoQoS is introduced since Windows 11.
  BASE_FEATURE(kUseEcoQoSForBackgroundProcess, FEATURE_ENABLED_BY_DEFAULT);
  
@@ -16,7 +16,7 @@ index c16ef42a3a..b6b2e3141b 100644
  Process::Process(ProcessHandle handle)
      : process_(handle), is_current_process_(false) {
    CHECK_NE(handle, ::GetCurrentProcess());
-@@ -291,10 +298,12 @@ bool Process::SetPriority(Priority priority) {
+@@ -319,10 +326,12 @@ bool Process::SetPriority(Priority priority) {
    // GetPriority to determine the current priority. Calls made to
    // SetProcessEcoQoSState before 22H2 are a no-op.
    if (FeatureList::IsEnabled(kUseEcoQoSForBackgroundProcess)) {

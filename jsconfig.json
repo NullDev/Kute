@@ -17,6 +17,9 @@
         "esbuild.config.mjs",
         "postbuild.js",
         "portable.js",
-        "scripts/kutediag.mjs"
+        "macapp.js",
+        "scripts/kutediag.mjs",
+        "scripts/mac-smoke.mjs",
+        "scripts/mac-update-test.mjs"
     ]
 }

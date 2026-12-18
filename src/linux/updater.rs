@@ -1,10 +1,10 @@
+use super::update_install as target;
 use crate::{constants, debug_print, utils, window};
 use sha2::{Digest, Sha256};
 use std::{
     env, fs,
     io::{Read, Write},
-    os::unix::fs::PermissionsExt,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Mutex,
         atomic::{AtomicBool, Ordering},
@@ -80,10 +80,6 @@ fn test_release_url() -> Option<String> {
     None
 }
 
-fn appimage() -> Option<PathBuf> {
-    env::var_os("APPIMAGE").map(PathBuf::from).filter(|path| path.is_file())
-}
-
 pub fn run() {
     check_bundle();
     check_release();
@@ -117,7 +113,7 @@ fn latest_release() -> Option<Release> {
     let json = serde_json::from_str::<serde_json::Value>(&get_string(&url)?).ok()?;
     let version = parse(json["tag_name"].as_str()?)?;
     let asset = json["assets"].as_array().and_then(|assets| {
-        let asset = assets.iter().find(|asset| asset["name"].as_str() == Some(constants::APPIMAGE_ASSET))?;
+        let asset = assets.iter().find(|asset| asset["name"].as_str() == Some(target::ASSET))?;
         let url = asset["browser_download_url"].as_str()?;
         if asset["state"].as_str() != Some("uploaded") || !(url.starts_with(constants::RELEASE_DOWNLOAD_PREFIX) || test_release_url().is_some()) {
             return None;
@@ -144,7 +140,7 @@ fn check_release() {
     if release.version <= current {
         return;
     }
-    let install = release.asset.as_ref().filter(|_| appimage().is_some());
+    let install = release.asset.as_ref().filter(|_| target::can_install());
     debug_print!("updater: {} is out, installable: {}", release.version, install.is_some());
     set_state(serde_json::json!({
         "stage": "offer",
@@ -185,66 +181,61 @@ pub fn install() {
     });
 }
 
-fn download(asset: &Asset, version: &str) -> Result<(), String> {
-    let target = appimage().ok_or("This copy of Kute is not an AppImage.")?;
-    let part = target.with_extension("AppImage.part");
-    let result = (|| {
-        let response = agent(None).get(&asset.url).call().map_err(|e| format!("The download did not start ({e})."))?;
-        let mut body = response.into_body().into_reader();
-        let mut file = fs::File::create(&part).map_err(|e| format!("Could not write next to the AppImage ({e})."))?;
-        let mut hash = Sha256::new();
-        let mut buffer = vec![0u8; 256 * 1024];
-        let mut done = 0u64;
-        let mut reported = Instant::now();
-        loop {
-            let read = body.read(&mut buffer).map_err(|e| format!("The download broke off ({e})."))?;
-            if read == 0 {
-                break;
-            }
-            done += read as u64;
-            if done > asset.size {
-                return Err("The download is larger than the release says.".to_string());
-            }
-            file.write_all(&buffer[..read])
-                .map_err(|e| format!("Could not write next to the AppImage ({e})."))?;
-            hash.update(&buffer[..read]);
-            if reported.elapsed() >= PROGRESS_EVERY {
-                reported = Instant::now();
-                set_state(serde_json::json!({ "stage": "downloading", "version": version, "done": done, "total": asset.size }));
-            }
+fn fetch(asset: &Asset, part: &Path, version: &str) -> Result<(), String> {
+    let unwritable = |e: std::io::Error| format!("Could not write {} ({e}).", target::PART_PLACE);
+    let response = agent(None).get(&asset.url).call().map_err(|e| format!("The download did not start ({e})."))?;
+    let mut body = response.into_body().into_reader();
+    let mut file = fs::File::create(part).map_err(unwritable)?;
+    let mut hash = Sha256::new();
+    let mut buffer = vec![0u8; 256 * 1024];
+    let mut done = 0u64;
+    let mut reported = Instant::now();
+    loop {
+        let read = body.read(&mut buffer).map_err(|e| format!("The download broke off ({e})."))?;
+        if read == 0 {
+            break;
         }
-        file.sync_all().map_err(|e| format!("Could not write next to the AppImage ({e})."))?;
-        drop(file);
-        if done != asset.size {
-            return Err("The download ended early.".to_string());
+        done += read as u64;
+        if done > asset.size {
+            return Err("The download is larger than the release says.".to_string());
         }
-        let digest: String = hash.finalize().iter().map(|byte| format!("{byte:02x}")).collect();
-        if digest != asset.sha256 {
-            return Err("The download is damaged, its checksum does not match the release.".to_string());
+        file.write_all(&buffer[..read]).map_err(unwritable)?;
+        hash.update(&buffer[..read]);
+        if reported.elapsed() >= PROGRESS_EVERY {
+            reported = Instant::now();
+            set_state(serde_json::json!({ "stage": "downloading", "version": version, "done": done, "total": asset.size }));
         }
-        let mode = fs::metadata(&target).map(|meta| meta.permissions().mode()).unwrap_or(0o755) | 0o111;
-        fs::set_permissions(&part, fs::Permissions::from_mode(mode)).map_err(|e| format!("Could not make the update executable ({e})."))?;
-        fs::rename(&part, &target).map_err(|e| format!("Could not replace the AppImage ({e})."))?;
-        debug_print!("updater: {} replaced with {version}", target.display());
-        Ok(())
-    })();
-    if result.is_err() {
-        fs::remove_file(&part).ok();
     }
+    file.sync_all().map_err(unwritable)?;
+    drop(file);
+    if done != asset.size {
+        return Err("The download ended early.".to_string());
+    }
+    let digest: String = hash.finalize().iter().map(|byte| format!("{byte:02x}")).collect();
+    if digest != asset.sha256 {
+        return Err("The download is damaged, its checksum does not match the release.".to_string());
+    }
+    Ok(())
+}
+
+fn download(asset: &Asset, version: &str) -> Result<(), String> {
+    let part = target::part_path(version).ok_or("This copy of Kute cannot update itself.")?;
+    let result = fetch(asset, &part, version).and_then(|()| target::finish(&part, version));
+    fs::remove_file(&part).ok();
     result
 }
 
 pub fn restart() {
     if READY.load(Ordering::SeqCst) {
-        crate::modules::lifecycle::restart();
+        target::restart();
     }
 }
 
-pub fn install_pending() {}
+pub fn install_pending() {
+    target::install_pending();
+}
 
 pub fn installer_cleanup() -> std::io::Result<()> {
-    if let Some(appimage) = appimage() {
-        fs::remove_file(appimage.with_extension("AppImage.part")).ok();
-    }
+    target::cleanup();
     Ok(())
 }

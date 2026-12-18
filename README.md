@@ -6,9 +6,10 @@
 
 ## :arrow_down: Download
 
-- [Download the latest installer](https://github.com/NullDev/Kute/releases/latest/download/kute-setup-x86_64.msi)
+- [Download for Windows (installer)](https://github.com/NullDev/Kute/releases/latest/download/kute-setup-x86_64.msi)
+- [Download for Windows (portable zip)](https://github.com/NullDev/Kute/releases/latest/download/kute-x86_64-portable.zip) (unpack anywhere and start `kute.exe`. Settings stay in `Documents\kute`, small updates still apply by themselves, a new client version opens the download page instead of installing)
 - [Download for Linux (AppImage)](https://github.com/NullDev/Kute/releases/latest/download/kute-x86_64.AppImage) (`chmod +x kute-x86_64.AppImage`, then start it. Settings stay in `~/.config/kute`, it updates itself, see the Linux question in the FAQ below)
-- [Download the portable zip](https://github.com/NullDev/Kute/releases/latest/download/kute-x86_64-portable.zip) (unpack anywhere and start `kute.exe`. Settings stay in `Documents\kute`, small updates still apply by themselves, a new client version opens the download page instead of installing)
+- [Download for macOS (disk image)](https://github.com/NullDev/Kute/releases/latest/download/kute-silicon-macos.dmg) (Apple Silicon only, macOS 13 or later. Open it and drag Kute into Applications. Settings stay in `~/Library/Application Support/Kute`, it updates itself, see the Mac question in the FAQ below)
 - [Release notes](https://github.com/NullDev/Kute/releases/latest)
 - [All Releases](https://github.com/NullDev/Kute/releases)
 
@@ -38,7 +39,7 @@ Kute is a high-performance Krunker client designed to enhance your gaming experi
 - [x] Queue ranked without the game open, ranked match alert, rank progress with ELO
 - [x] Encrypted Account Manager
 - [x] HUD editor, keystrokes, better chat and chat logs
-- [x] Classic menu, cleaner menu, Kute CSS, motion blur, custom sky, Kute icons
+- [x] Classic menu, cleaner menu, Kute CSS, motion blur, custom sky, ambient tint, Kute icons
 - [x] OBS capture plugin, officially supported by Medal.tv
 - [x] Discord Rich Presence
 - [x] Autoupdater, diagnostics report, safe mode and crash finder
@@ -82,6 +83,17 @@ Yes, as an [AppImage](https://github.com/NullDev/Kute/releases/latest/download/k
 - It runs through X11 (XWayland in a Wayland session) by default, which runs much faster than native Wayland for now. Advanced settings, Display Server switches it.
 - Linux applies your desktop's mouse acceleration to the game, Chromium has no raw input there yet. For raw input set your mouse to the **Flat** acceleration profile at speed **0** (KDE: System Settings, Mouse; GNOME: Settings, Mouse, Mouse Acceleration off).
 - Not on Linux: the OBS capture plugin (OBS's PipeWire window capture records the game), the DXGI swapchain hook (the Present FPS Counter still works), the NVIDIA driver profile and the graphics backend choice.
+
+</details>
+
+<details>
+<summary><b>Does Kute run on a Mac?</b></summary>
+<br>
+
+Yes, as a [disk image](https://github.com/NullDev/Kute/releases/latest/download/kute-silicon-macos.dmg) for Macs with Apple Silicon (M1 or newer) on macOS 13 or later. Open it and drag Kute into **Applications**. It updates itself and keeps its settings in `~/Library/Application Support/Kute`. A few things work differently there:
+
+- Intel Macs are not supported.
+- Not on the Mac: Auto-Detect Best Settings, the Spotify overlay, the OBS capture plugin, the DXGI swapchain hook, the NVIDIA driver profile and the graphics backend choice.
 
 </details>
 
@@ -135,15 +147,15 @@ Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before
 
 ## :octocat: Credits
 
-- [slavcp/glorp](https://github.com/slavcp/glorp) - base
-- [6ct/client-pp](https://github.com/6ct/clientpp) - flags
+- [slavcp/glorp](https://github.com/slavcp/glorp) - base (not much original code remains)
+- [6ct/client-pp](https://github.com/6ct/clientpp) - some flags
 - [KraXen72/crankshaft](https://github.com/KraXen72/crankshaft) - menu timer css
-- [idkr-client/idkr](https://github.com/idkr-client/idkr) - tweaks
-- [bigjakk/Electron-Websocket-Fix](https://github.com/bigjakk/Electron-Websocket-Fix) - aim-freeze fix
-- [bigjakk/Krunker-Civilian-Client](https://github.com/bigjakk/Krunker-Civilian-Client) - matchmaker, nuke counter, custom sky and keystrokes ideas
-- [Alx8g/wok-client](https://github.com/Alx8g/wok-client) - motion blur idea
-- [PC7 Client](https://github.com/PC7-Client/PC7-Client) - ideas (badges, QoL, etc.) 
-- [Water Client](https://github.com/ghostypostie/Water) - ideas (direct mod downloads)
-- [krunkerresourcehub/krh-client](https://github.com/krunkerresourcehub/krh-client) - ideas (Quick Alt-Login, Safe Mode)
+- [idkr-client/idkr](https://github.com/idkr-client/idkr) - tweaks (I maintained this client)
+- [bigjakk/Electron-Websocket-Fix](https://github.com/bigjakk/Electron-Websocket-Fix) - aim-freeze fix (initial version only, heavily adapted)
+- [bigjakk/Krunker-Civilian-Client](https://github.com/bigjakk/Krunker-Civilian-Client) - ideas: matchmaker, nuke counter, custom sky and keystrokes
+- [Alx8g/wok-client](https://github.com/Alx8g/wok-client) - ideas: motion blur 
+- [PC7 Client](https://github.com/PC7-Client/PC7-Client) - ideas: badges, QoL, etc. 
+- [Water Client](https://github.com/ghostypostie/Water) - ideas: direct mod downloads
+- [krunkerresourcehub/krh-client](https://github.com/krunkerresourcehub/krh-client) - ideas: Quick Alt-Login, Safe Mode
 
 <hr>

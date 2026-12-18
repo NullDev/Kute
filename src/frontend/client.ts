@@ -16,7 +16,7 @@ export const ready: Promise<Kute> = new Promise((resolve) => {
             Object.assign(kute, event.data);
             if (kute.settings?.data){
                 for (const setting of Object.values(cSettings as Record<string, { id: string, defaultValue?: unknown }>)){
-                    if (setting.defaultValue !== undefined && !(setting.id in kute.settings.data)) kute.settings.data[setting.id] = setting.defaultValue;
+                    if (setting.defaultValue !== undefined) kute.settings.data[setting.id] ??= setting.defaultValue;
                 }
             }
             if (kute.settings?.data) overridePerformance(kute.settings.data, kute.settings.data.performanceMode === true);

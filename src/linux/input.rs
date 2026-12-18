@@ -1,16 +1,15 @@
-// no host-level input hook here (the windows one subclasses chromium's widget). ramp boost is a key press the browser
-// host sends itself: trusted in the page, nothing leaves the client
 use crate::{bridge, window};
 use cef::*;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 static POINTER_LOCKED: AtomicBool = AtomicBool::new(false);
 static RAMPBOOST: AtomicBool = AtomicBool::new(false);
-// windows holds the space for 5 ms between SendInput's down and up
 const SPACE_MS: i64 = 5;
 const VK_SPACE: i32 = 0x20;
-// x11 keycode of space (evdev 57 + 8)
+#[cfg(target_os = "linux")]
 const SPACE_KEYCODE: i32 = 65;
+#[cfg(target_os = "macos")]
+const SPACE_KEYCODE: i32 = 49;
 
 pub fn set_pointer_locked(locked: bool) {
     POINTER_LOCKED.store(locked, Ordering::Relaxed);
@@ -20,7 +19,6 @@ pub fn pointer_locked() -> bool {
     POINTER_LOCKED.load(Ordering::Relaxed)
 }
 
-// clicks reach the page as mouse buttons here, there is no F20 to switch off
 pub fn set_left_click_f20(_enabled: bool) {}
 
 pub fn set_wheel_to_page(_enabled: bool) {}
@@ -58,7 +56,6 @@ wrap_task! {
     }
 }
 
-// a wheel tick the page swallowed while locked (rampBoost.js): the keystrokes widget hears about it first, then the jump
 pub fn ramp_wheel(browser: &Browser, up: bool) {
     if !RAMPBOOST.load(Ordering::Relaxed) || !pointer_locked() {
         return;
@@ -69,5 +66,4 @@ pub fn ramp_wheel(browser: &Browser, up: bool) {
     post_delayed_task(ThreadId::UI, Some(&mut task), SPACE_MS);
 }
 
-// pulseaudio and pipewire capture per application, OBS needs no window here
 pub fn spawn_audio_window_thread() {}

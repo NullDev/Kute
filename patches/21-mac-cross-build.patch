@@ -1,0 +1,38 @@
+diff --git a/cef/BUILD.gn b/cef/BUILD.gn
+index 4d5ed33..b5774cc 100644
+--- a/cef/BUILD.gn
++++ b/cef/BUILD.gn
+@@ -1845,6 +1845,7 @@ if (is_mac) {
+       }
+       if (!use_v8_context_snapshot || include_both_v8_snapshots) {
+         sources += [ "$root_out_dir/snapshot_blob.bin" ]
++        public_deps += [ "//v8:run_mksnapshot_default" ]
+       }
+     }
+ 
+diff --git a/media/media_options.gni b/media/media_options.gni
+index dd17545146..dd0eef7f52 100644
+--- a/media/media_options.gni
++++ b/media/media_options.gni
+@@ -279,7 +279,8 @@ declare_args() {
+   alternate_cdm_storage_id_key = ""
+ }
+ 
+-assert(!enable_cdm_host_verification || is_mac || is_win,
++assert(!enable_cdm_host_verification || is_mac || is_win ||
++           current_toolchain != default_toolchain,
+        "CDM host verification is only supported on Mac and Windows.")
+ 
+ # https://crbug.com/1475137#c37
+diff --git a/rlz/buildflags/buildflags.gni b/rlz/buildflags/buildflags.gni
+index 64a271c8a4..006a06932c 100644
+--- a/rlz/buildflags/buildflags.gni
++++ b/rlz/buildflags/buildflags.gni
+@@ -12,5 +12,6 @@ declare_args() {
+   enable_rlz = is_chrome_branded && enable_rlz_support
+ }
+ 
+-assert(!enable_rlz || enable_rlz_support,
++assert(!enable_rlz || enable_rlz_support ||
++           current_toolchain != default_toolchain,
+        "RLZ is only supported on Windows, Apple and ChromeOS.")

@@ -14,22 +14,15 @@ use cef::{rc::*, *};
 
 use crate::{app, bridge, debug_print, utils, window};
 
-// `kute.exe --bench=hook=1,depth=1,uncap=1,pacing=0,ms=2000,out=C:\path\result.json`
 pub struct BenchConfig {
     pub hook: bool,
     pub uncap: bool,
-    // one per app::PATCHES, keyed by Patch::key, the patch default unless the config says otherwise
     pub patches: Vec<bool>,
-    // `timer=sleep`: the hook's wait is the old sleep plus spin instead of the high resolution timer
     pub hr_timer: bool,
-    // CustomMaxPendingFrames of our libcef, default 1
     pub depth: u32,
     pub limit: u64,
-    // CDP cpu throttle, 1 = off
     pub throttle: f32,
-    // from auto-detect: borderless over the client, no input, can't be closed by hand
     pub locked: bool,
-    // left:top:right:bottom screen px, defaults to the client's last position
     pub rect: Option<[i32; 4]>,
     pub query: String,
     pub out: Option<PathBuf>,
@@ -60,7 +53,6 @@ static CONFIG: LazyLock<Option<BenchConfig>> = LazyLock::new(|| {
         match key {
             "hook" => config.hook = value != "0",
             "uncap" => config.uncap = value != "0",
-            // `limiter=viz|hook`: the chromium limiter patch on or off, a patch key with names instead of 1/0
             "limiter" => config.patches[limiter_patch()] = value == "viz" || value == "1",
             "timer" => config.hr_timer = value != "sleep",
             "depth" => config.depth = value.parse().unwrap_or(1).max(1),
@@ -78,7 +70,6 @@ static CONFIG: LazyLock<Option<BenchConfig>> = LazyLock::new(|| {
             },
         }
     }
-    // no hook and no chromium limiter, the page has to cap itself (selfcap: also the caps it cycles through)
     if !config.hook && !config.patches[limiter_patch()] {
         query.push("selfcap=1".to_string());
         if config.limit > 0 {
@@ -89,7 +80,6 @@ static CONFIG: LazyLock<Option<BenchConfig>> = LazyLock::new(|| {
     Some(config)
 });
 
-// browser process only, subprocesses use the env
 pub fn config() -> Option<&'static BenchConfig> {
     CONFIG.as_ref()
 }
@@ -107,7 +97,6 @@ pub fn profile_dir() -> PathBuf {
     utils::settings_dir().join("bench-profile")
 }
 
-// before cef init, the gpu process inherits the env
 pub fn prepare_environment(config: &BenchConfig) {
     unsafe {
         env::set_var(TIMING_MAPPING_ENV, "KuteFrameTimingBench");
@@ -118,7 +107,6 @@ pub fn prepare_environment(config: &BenchConfig) {
     }
 }
 
-// gpu process, None outside a bench
 pub fn hook_override() -> Option<bool> {
     env::var(HOOK_ENV).ok().map(|value| value != "0")
 }
@@ -148,12 +136,11 @@ fn limiter_patch() -> usize {
         .expect("patch 08 is in PATCHES")
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 fn process_tree_cpu_ms() -> u64 {
-    crate::linux::sys::process_tree_cpu_ms()
+    crate::platform::sys::process_tree_cpu_ms()
 }
 
-// cpu time of this process and its children (gpu, renderer, utilities), ms
 #[cfg(windows)]
 fn process_tree_cpu_ms() -> u64 {
     use windows::Win32::System::Diagnostics::ToolHelp::*;
@@ -197,7 +184,6 @@ fn process_tree_cpu_ms() -> u64 {
 
 static SAMPLE_CPU_START: std::sync::Mutex<Option<(u64, Instant)>> = std::sync::Mutex::new(None);
 
-// settle phase over: cpu time from here to finish is what the sample cost
 pub fn sample_start() {
     *SAMPLE_CPU_START.lock().unwrap() = Some((process_tree_cpu_ms(), Instant::now()));
 }
@@ -213,7 +199,6 @@ pub fn finish(page_json: &str) {
         serde_json::json!({
             "fps": fps,
             "frameNs": frame_ns,
-            // ms, from the hook
             "p50": intervals.map(|i| i.0 as f64 / 1e6),
             "p99": intervals.map(|i| i.1 as f64 / 1e6),
             "max": intervals.map(|i| i.2 as f64 / 1e6),
@@ -226,7 +211,6 @@ pub fn finish(page_json: &str) {
         .zip(&config.patches)
         .map(|(patch, &enabled)| (patch.key.to_string(), enabled.into()))
         .collect();
-    // cpu ms of the whole process tree over the sample next to the wall ms it took: 1000 per 1000 is one full core
     let cpu = SAMPLE_CPU_START
         .lock()
         .unwrap()
@@ -249,7 +233,6 @@ pub fn finish(page_json: &str) {
         }
         utils::atomic_write(out, &result.to_string()).ok();
     }
-    // hard exit on purpose, closing the window kills the GL context mid draw and a normal close can hang
     thread::spawn(|| {
         thread::sleep(Duration::from_millis(1200));
         std::process::exit(0);
@@ -258,9 +241,7 @@ pub fn finish(page_json: &str) {
 
 static MATRIX_RUNNING: AtomicBool = AtomicBool::new(false);
 static MATRIX_CANCEL: AtomicBool = AtomicBool::new(false);
-// a bench takes < 4 s, anything longer is hung
 const BENCH_TIMEOUT: Duration = Duration::from_secs(15);
-// one process that cycles through caps (`caps=`) samples each of them, several rounds
 const CAP_CYCLE_TIMEOUT: Duration = Duration::from_secs(60);
 
 wrap_task! {
@@ -280,12 +261,10 @@ wrap_task! {
     }
 }
 
-// the running matrix stops after its current process, which gets killed (its gpu and renderer exit with it)
 pub fn cancel_matrix() {
     MATRIX_CANCEL.store(true, Ordering::SeqCst);
 }
 
-// bench page, cap cycling: the limiter (chromium's or the hook's) reads the target live
 pub fn set_cap(fps: u64) {
     if active() {
         app::set_target_fps(fps);
@@ -325,7 +304,6 @@ fn run_one(config: &str, step: usize, steps: usize, rect: [i32; 4], exe: &PathBu
     result
 }
 
-// `run` comes back in the reply, so the page can tell a stale matrix from its own (0 from the old one-argument command)
 pub fn run_matrix(browser: &Browser, run: u64, configs: Vec<String>) {
     if MATRIX_RUNNING.swap(true, Ordering::SeqCst) {
         return;
@@ -342,13 +320,11 @@ pub fn run_matrix(browser: &Browser, run: u64, configs: Vec<String>) {
     let exe = env::current_exe().unwrap_or_default();
     thread::spawn(move || {
         let mut results: Vec<serde_json::Value> = Vec::new();
-        // limit=auto derives from the BEST uncapped result, not the first
         let mut uncapped_fps: f64 = 0.0;
         for (index, config) in configs.iter().enumerate() {
             if MATRIX_CANCEL.load(Ordering::SeqCst) {
                 break;
             }
-            // no uncapped result: leave auto alone, the caller resolves it
             let config = if uncapped_fps > 0.0 {
                 let auto_limit = (((uncapped_fps * 0.9) / 5.0).round() * 5.0).max(30.0) as u64;
                 config.replace("limit=auto", &format!("limit={auto_limit}"))

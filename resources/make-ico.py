@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-# builds resources/kute.ico and the linux window icon kute-256.png, run from the repo root: python resources/make-ico.py (needs Pillow)
-# small sizes from lowres.png, big ones from icon.png (the detailed logo is mush below 40 px)
 
 import struct
 from io import BytesIO
@@ -10,10 +8,12 @@ LOW_RES = "resources/lowres.png"
 DETAILED = "resources/icon.png"
 OUT = "resources/kute.ico"
 LINUX_PNG = "resources/kute-256.png"
+MAC_ICNS = "resources/kute.icns"
 
-# simplified art up to and including this size
 LOW_RES_MAX = 32
 SIZES = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256]
+MAC_SIZES = [32, 64, 128, 256, 512, 1024]
+MAC_ART_SHARE = 824 / 1024
 
 
 def square(path):
@@ -27,7 +27,6 @@ def square(path):
 
 
 def dib(image):
-    """32 bit icon bitmap: header with doubled height, bottom-up BGRA rows, unused 1 bit mask."""
     size = image.width
     header = struct.pack("<IiiHHIIiiII", 40, size, size * 2, 1, 32, 0, 0, 0, 0, 0, 0)
     blue, green, red, alpha = image.split()[2], image.split()[1], image.split()[0], image.split()[3]
@@ -42,15 +41,28 @@ def png(image):
     return buffer.getvalue()
 
 
+def mac_canvas(source, size):
+    art = max(1, round(size * MAC_ART_SHARE))
+    canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    canvas.alpha_composite(source.resize((art, art), Image.LANCZOS), ((size - art) // 2, (size - art) // 2))
+    return canvas
+
+
+def icns(low, detailed):
+    images = [mac_canvas(low if size <= LOW_RES_MAX else detailed, size) for size in MAC_SIZES]
+    images[-1].save(MAC_ICNS, "ICNS", append_images=images[:-1])
+    print(MAC_ICNS, ", ".join(f"{size} ({'low res' if size <= LOW_RES_MAX else 'detailed'})" for size in MAC_SIZES))
+
+
 def main():
     low, detailed = square(LOW_RES), square(DETAILED)
+    icns(low, detailed)
     images = []
     for size in SIZES:
         source = low if size <= LOW_RES_MAX else detailed
         scaled = source.resize((size, size), Image.LANCZOS)
         if size == 256:
             scaled.save(LINUX_PNG, "PNG", optimize=True)
-        # windows expects PNG for 256, bitmaps for the rest
         images.append((size, png(scaled) if size == 256 else dib(scaled)))
 
     offset = 6 + 16 * len(images)

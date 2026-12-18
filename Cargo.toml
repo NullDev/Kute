@@ -6,7 +6,7 @@ authors = ["NullDev"]
 edition = "2024"
 
 [package.metadata]
-js_bundle_version = "0.3.14"
+js_bundle_version = "0.3.31"
 
 [workspace]
 members = ["crates/*"]
@@ -18,7 +18,6 @@ incremental = true
 codegen-units = 1
 lto = true
 opt-level = 3
-# no debug-assertions, the crash log doesn't need them
 strip = "symbols"
 
 [features]
@@ -31,7 +30,7 @@ verbose-logs = [
 ]
 
 [dependencies]
-cef = { version = "=151.5.0", default-features = false }
+cef = { version = "=158.1.1", default-features = false }
 ureq = { version = "3.3.*", features = ["rustls"], default-features = false }
 serde = { version = "1.0.*", features = ["derive"], default-features = false }
 semver = "1.0.*"
@@ -89,6 +88,27 @@ aes-gcm = "0.10.*"
 libc = "0.2.*"
 x11rb = { version = "0.14.*", features = ["randr", "xfixes"] }
 zbus = "5.*"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+aes-gcm = "0.10.*"
+libc = "0.2.*"
+objc2 = "0.6.*"
+objc2-app-kit = { version = "0.3.*", default-features = false, features = [
+    "std",
+    "NSApplication",
+    "NSEvent",
+    "NSMenu",
+    "NSMenuItem",
+    "NSResponder",
+] }
+objc2-foundation = { version = "0.3.*", default-features = false, features = [
+    "std",
+    "NSError",
+    "NSFileManager",
+    "NSString",
+    "NSURL",
+] }
+security-framework = "3.*"
 
 [build-dependencies]
 embed-resource = "3.0.*"
