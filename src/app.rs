@@ -317,6 +317,8 @@ pub fn load_flags() {
     flags.push("--enable-features=KutePresentStats".to_string());
     #[cfg(unix)]
     flags.push("--enable-features=KuteNoExclusiveAccessBubble".to_string());
+    #[cfg(target_os = "macos")]
+    flags.push("--disable-features=AsyncDns".to_string());
     if modules::bench::config().is_none() {
         for patch in PATCHES {
             flags.push(patch.flag(config(patch.setting, patch.default)));
