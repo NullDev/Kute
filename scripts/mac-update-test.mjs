@@ -14,13 +14,34 @@ const serverPort = Number(process.env.KUTE_UPDATE_TEST_PORT ?? 14555);
 const assetName = "kute-silicon-macos.dmg";
 const fakeVersion = "99.0.0";
 const settingsDir = path.join(os.homedir(), "Library", "Application Support", "Kute");
-const work = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "kute-update-test-")));
+const work = fs.realpathSync(fs.mkdtempSync(path.join(os.homedir(), "kute-update-test-")));
 const installDir = path.join(work, "Applications");
 const installed = path.join(installDir, "Kute.app");
 const installedBinary = path.join(installed, "Contents", "MacOS", "Kute");
 const stageDir = path.join(installDir, ".kute-update.noindex");
 const mountDir = path.join(settingsDir, "update", "mount");
 const gamePage = "https://krunker.io/";
+const restartScript = path.join(settingsDir, "scripts", "kute-update-test.js");
+const restartScriptSource = `(() => {
+    const webview = window.chrome && window.chrome.webview;
+    if (!webview) return;
+    let asked = false;
+    let restarting = false;
+    webview.addEventListener("message", event => {
+        const update = event && event.data && event.data.update;
+        if (!update) return;
+        if (update.stage === "offer" && update.install && !asked){
+            asked = true;
+            webview.postMessage("update-install");
+        }
+        if (update.stage === "ready" && !restarting){
+            restarting = true;
+            setTimeout(() => webview.postMessage("update-restart"), 12000);
+        }
+    });
+    setInterval(() => webview.postMessage("update-state"), 1000);
+})();
+`;
 const startedAt = Date.now();
 
 /** @type {{ name: string, state: "ok" | "FAIL" | "info", detail: string }[]} */
@@ -321,17 +342,21 @@ function install(){
 
 /**
  * @param {string} label
+ * @param {boolean} [withPort]
  * @return {Promise<boolean>}
  */
-async function start(label){
+async function start(label, withPort = true){
     const log = fs.openSync(path.join(out, `${label}.log`), "a");
+    /** @type {NodeJS.ProcessEnv} */
+    const env = {
+        ...process.env,
+        KUTE_DEBUG_PORT: String(port),
+        KUTE_API_URL: "http://127.0.0.1:3030/api",
+        KUTE_UPDATE_URL: `http://127.0.0.1:${serverPort}/latest`,
+    };
+    if (!withPort) delete env.KUTE_DEBUG_PORT;
     const child = spawn(installedBinary, [`--kute-open=${gamePage}`, "--remote-allow-origins=*"], {
-        env: {
-            ...process.env,
-            KUTE_DEBUG_PORT: String(port),
-            KUTE_API_URL: "http://127.0.0.1:3030/api",
-            KUTE_UPDATE_URL: `http://127.0.0.1:${serverPort}/latest`,
-        },
+        env,
         stdio: ["ignore", log, log],
         detached: true,
     });
@@ -340,7 +365,7 @@ async function start(label){
     fs.closeSync(log);
     for (let waited = 0; waited < 60; waited++){
         await sleep(1000);
-        if (await getJson("/json/version")) return true;
+        if (withPort ? await getJson("/json/version") : mainProcesses().length > 0) return true;
     }
     return false;
 }
@@ -437,6 +462,55 @@ function swapped(name){
     check(`${name}: notarization ticket`, null, run("xcrun", ["stapler", "validate", installed]).text.split("\n").slice(-1)[0]);
 }
 
+/**
+ * @return {Promise<void>}
+ */
+async function restarted(){
+    serving = "good";
+    if (!install()){
+        check("restart: test app installed", false);
+        return;
+    }
+    fs.mkdirSync(path.dirname(restartScript), { recursive: true });
+    fs.writeFileSync(restartScript, restartScriptSource);
+    const answered = await start("restart", false);
+    const first = mainProcesses().map(entry => entry.pid);
+    if (!check("restart: app starts without a DevTools port", answered && first.length > 0, first.join(" "))){
+        fs.rmSync(restartScript, { force: true });
+        await stopAll();
+        return;
+    }
+    let ready = false;
+    for (let waited = 0; waited < 300 && !ready; waited++){
+        await sleep(1000);
+        ready = fs.existsSync(path.join(stageDir, "ready"));
+    }
+    fs.rmSync(restartScript, { force: true });
+    if (!check("restart: the page stages the update by itself", ready, "")){
+        await stopAll();
+        return;
+    }
+    check("restart: the running app is not replaced yet", installedIs() === "test", installedIs());
+    let after = /** @type {{ pid: number, command: string }[]} */ ([]);
+    for (let waited = 0; waited < 90; waited++){
+        await sleep(1000);
+        const now = mainProcesses();
+        after = now.filter(entry => !first.includes(entry.pid));
+        if (after.length && !now.some(entry => first.includes(entry.pid)) && installedIs() === "release") break;
+        if (waited === 60 && now.some(entry => first.includes(entry.pid))){
+            check("restart: still running 60 s after the update was staged", null, await stuck("restart", first[0]));
+        }
+    }
+    check("restart: the old process ends by itself", !mainProcesses().some(entry => first.includes(entry.pid)), "");
+    check("restart: a new process runs", after.length > 0, after.map(entry => entry.pid).join(" "));
+    swapped("restart");
+    await sleep(15000);
+    const renderers = run("ps", ["-axo", "command="]).text.split("\n").filter(line => line.includes(work) && line.includes("--type=renderer")).length;
+    check("restart: the new app is still up with a renderer after 15 s", mainProcesses().length > 0 && renderers > 0, `${renderers} renderer processes`);
+    check("restart: macOS on the restarted app's signature while it runs", null, signatureNow("restart-updated"));
+    await stopAll();
+}
+
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 if (process.env.KUTE_SMOKE_FRESH === "1") fs.rmSync(settingsDir, { recursive: true, force: true });
@@ -489,23 +563,7 @@ if (await staged("later")){
     swapped("later");
 }
 
-if (await staged("restart")){
-    const before = mainProcesses().map(entry => entry.pid);
-    await post("update-restart");
-    let after = /** @type {{ pid: number, command: string }[]} */ ([]);
-    for (let waited = 0; waited < 60; waited++){
-        await sleep(1000);
-        if (waited === 10 && mainProcesses().some(entry => before.includes(entry.pid))){
-            check("restart: still open 10 s after the restart was asked for", null, await stuck("restart", before[0]));
-        }
-        after = mainProcesses().filter(entry => !before.includes(entry.pid));
-        if (after.length && !mainProcesses().some(entry => before.includes(entry.pid)) && (await getJson("/json/version"))) break;
-    }
-    check("restart: the old process is gone", !mainProcesses().some(entry => before.includes(entry.pid)), "");
-    check("restart: a new process runs and answers", after.length > 0 && Boolean(await getJson("/json/version")), after.map(entry => entry.pid).join(" "));
-    swapped("restart");
-    check("restart: new app closes", null, (await closeApp()) ? "by itself" : "killed");
-}
+await restarted();
 
 if (await staged("killed")){
     await stopAll();
