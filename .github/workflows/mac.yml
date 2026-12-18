@@ -2,15 +2,16 @@ name: mac
 
 on:
   workflow_dispatch:
+  workflow_call:
     inputs:
-      framework:
-        description: Which CEF framework Kute gets started with
-        type: choice
-        default: both
-        options:
-          - both
-          - official
-          - ours
+      ref:
+        description: Commit or branch to build, the caller's own when empty
+        type: string
+        default: ""
+      require_notarized:
+        description: Fail when the app is not signed and notarized
+        type: boolean
+        default: false
   push:
     branches:
       - run-mac
@@ -18,17 +19,12 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: mac
-  cancel-in-progress: true
-
 jobs:
-  test:
-    name: Build and start on a Mac
+  build:
+    name: Build, sign and start the Mac app
     runs-on: macos-latest
     timeout-minutes: 75
     env:
-      FRAMEWORK: ${{ inputs.framework || 'both' }}
       KUTE_SMOKE_FRESH: 1
       HAS_CERTIFICATE: ${{ secrets.MAC_CERTIFICATE_P12 != '' }}
       HAS_NOTARY_KEY: ${{ secrets.MAC_NOTARY_KEY != '' }}
@@ -37,23 +33,26 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.ref || github.sha }}
           lfs: false
+
+      - name: Fetch the Mac CEF
+        run: |
+          git lfs install --local
+          git lfs pull --include "resources/cef-mac/**"
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
 
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
         with:
           shared-key: mac
-
-      - name: Describe the runner
-        run: |
-          mkdir -p target/mac/smoke
-          { sw_vers; uname -m; sysctl -n machdep.cpu.brand_string hw.model hw.ncpu hw.memsize; system_profiler SPDisplaysDataType; xcodebuild -version; scutil --dns | grep nameserver | sort -u; ifconfig | grep "inet "; } 2>&1 | tee target/mac/smoke/runner.txt
 
       - name: Install Ninja
         run: command -v ninja || brew install ninja
@@ -62,33 +61,11 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Build
-        id: build
-        run: |
-          bun run esbuild
-          cargo build -p kute --release --target aarch64-apple-darwin --features editor-ignore,verbose-logs
-
-      - name: Start with the official framework
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && env.FRAMEWORK != 'ours' }}
-        run: |
-          KUTE_MAC_STOCK=1 bun macapp.js
-          bun scripts/mac-smoke.mjs official
-
-      - name: Fetch our framework
-        id: fetch
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && env.FRAMEWORK != 'official' }}
-        run: |
-          git lfs install --local
-          git lfs pull --include "resources/cef-mac/**"
-
-      - name: Start with our framework
-        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
-        run: |
-          bun macapp.js
-          bun scripts/mac-smoke.mjs ours
+        run: bun run build:mac
 
       - name: Import the certificate
         id: certificate
-        if: ${{ !cancelled() && steps.fetch.outcome == 'success' && env.HAS_CERTIFICATE == 'true' }}
+        if: env.HAS_CERTIFICATE == 'true'
         env:
           MAC_CERTIFICATE_P12: ${{ secrets.MAC_CERTIFICATE_P12 }}
           MAC_CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
@@ -113,19 +90,17 @@ jobs:
           fi
           echo "identity=$identity" >> "$GITHUB_OUTPUT"
 
-      - name: Sign with the certificate
-        id: sign
-        if: ${{ !cancelled() && steps.certificate.outcome == 'success' }}
+      - name: Bundle the app
         env:
           KUTE_MAC_IDENTITY: ${{ steps.certificate.outputs.identity }}
         run: |
           bun macapp.js
+          mkdir -p target/mac/smoke
           codesign --verify --deep --strict --verbose=2 target/mac/Kute.app
-          codesign -dvv target/mac/Kute.app 2>&1 | grep -E "Authority|TeamIdentifier|Timestamp|flags|Identifier" | tee target/mac/smoke/signature.txt
+          codesign -dvv target/mac/Kute.app 2>&1 | grep -E "Authority|TeamIdentifier|Timestamp|flags|Identifier|Signature" | tee target/mac/smoke/signature.txt
 
       - name: Notarize
-        id: notarize
-        if: ${{ !cancelled() && steps.sign.outcome == 'success' && env.HAS_NOTARY_KEY == 'true' }}
+        if: steps.certificate.outcome == 'success' && env.HAS_NOTARY_KEY == 'true'
         env:
           MAC_NOTARY_KEY: ${{ secrets.MAC_NOTARY_KEY }}
           MAC_NOTARY_KEY_ID: ${{ secrets.MAC_NOTARY_KEY_ID }}
@@ -142,11 +117,8 @@ jobs:
             xcrun notarytool log "$id" --key "$key" --key-id "$MAC_NOTARY_KEY_ID" --issuer "$MAC_NOTARY_ISSUER_ID" target/mac/smoke/notary-log.json || true
           fi
           rm -f "$key"
-          echo "status=$status" >> "$GITHUB_OUTPUT"
           if [ "$status" = "Accepted" ]; then
             xcrun stapler staple target/mac/Kute.app
-            xcrun stapler validate target/mac/Kute.app
-            spctl --assess --type execute -vvv target/mac/Kute.app 2>&1 | tee target/mac/smoke/gatekeeper.txt
           elif [ "$status" = "Invalid" ] || [ "$status" = "Rejected" ]; then
             echo "::error::Apple's notary service answered $status"
             exit 1
@@ -154,9 +126,23 @@ jobs:
             echo "::warning::no verdict from Apple's notary service in time (status: ${status:-none}), the app is signed but not stapled"
           fi
 
-      - name: Start the signed app
-        if: ${{ !cancelled() && steps.sign.outcome == 'success' }}
-        run: bun scripts/mac-smoke.mjs signed
+      - name: Ask Gatekeeper
+        if: steps.certificate.outcome == 'success'
+        run: |
+          xcrun stapler validate target/mac/Kute.app 2>&1 | tee target/mac/smoke/gatekeeper.txt || true
+          spctl --assess --type execute -vvv target/mac/Kute.app 2>&1 | tee -a target/mac/smoke/gatekeeper.txt || true
+
+      - name: Check that the app is notarized
+        if: inputs.require_notarized
+        run: |
+          xcrun stapler validate target/mac/Kute.app
+          spctl --assess --type execute -vvv target/mac/Kute.app
+
+      - name: Start the app
+        run: bun scripts/mac-smoke.mjs app
+
+      - name: Pack the app
+        run: ditto -c -k --keepParent target/mac/Kute.app target/mac/kute-silicon-macos.zip
 
       - name: Summary
         if: ${{ !cancelled() }}
@@ -171,11 +157,6 @@ jobs:
           done
           true
 
-      - name: Pack the app
-        id: pack
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: ditto -c -k --keepParent target/mac/Kute.app target/mac/Kute-macos-arm64.zip
-
       - name: Upload the reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
@@ -186,10 +167,9 @@ jobs:
           retention-days: 14
 
       - name: Upload the app
-        if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
-          name: kute-macos-arm64-${{ github.sha }}
-          path: target/mac/Kute-macos-arm64.zip
+          name: kute-silicon-macos-zip-${{ github.sha }}
+          path: target/mac/kute-silicon-macos.zip
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 7
