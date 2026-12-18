@@ -108,7 +108,7 @@ interface Kute {
     /** absent on older exes */
     hostFeatures?: string[];
     /** the exe's os, absent on windows exes older than the linux port */
-    platform?: "windows" | "linux";
+    platform?: "windows" | "linux" | "macos";
     /** who holds the fps limit, "viz" = chromium (patch 08), "page" = the busy wait from the first frame, absent or "hook" = the present hook with the busy wait fallback */
     frameLimiter?: "viz" | "hook" | "page";
     /** restart-only settings as this process was started with, by setting id. a stored value that differs needs a restart */

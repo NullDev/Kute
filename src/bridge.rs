@@ -115,6 +115,41 @@ pub fn host_features() -> serde_json::Value {
     ])
 }
 
+#[cfg(target_os = "macos")]
+pub fn host_features() -> serde_json::Value {
+    serde_json::json!([
+        "matchmaker",
+        "dev-proof",
+        "krunker-links",
+        "kute-icons",
+        "script-manager",
+        "audio-fix",
+        "custom-css",
+        "css-manager",
+        "custom-sounds",
+        "swapper-editor",
+        "custom-sky",
+        "performance-mode",
+        "cef-patches",
+        "hotkeys",
+        "ramp-boost",
+        "mute",
+        "userscripts-live",
+        "swapper-over-blocklist",
+        "accounts-order",
+        "diagnostics",
+        "recovery",
+        "left-click-f20",
+        "bundle-updates-toggle",
+        "js-flags",
+        "keyed-load-cache",
+        "cef-patches-2",
+        "sites",
+        "protox",
+        "site-icons"
+    ])
+}
+
 pub fn running() -> serde_json::Value {
     let mut running: serde_json::Map<String, serde_json::Value> = crate::app::PATCHES
         .iter()

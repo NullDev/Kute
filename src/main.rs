@@ -12,12 +12,18 @@ mod constants;
 mod handlers;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "macos")]
+mod mac;
 mod renderer;
 mod utils;
 #[cfg(windows)]
 mod window;
 #[cfg(target_os = "linux")]
-use linux::window;
+use linux as platform;
+#[cfg(target_os = "macos")]
+use mac as platform;
+#[cfg(unix)]
+use platform::window;
 pub mod modules {
     pub mod accounts;
     pub mod bench;
@@ -32,34 +38,34 @@ pub mod modules {
     pub mod discord;
     #[cfg(windows)]
     pub mod dpapi;
-    #[cfg(target_os = "linux")]
-    pub use crate::linux::dpapi;
+    #[cfg(unix)]
+    pub use crate::platform::dpapi;
     pub mod eventlog;
     pub mod files;
     pub mod flaglist;
     #[cfg(windows)]
     pub mod gpu;
-    #[cfg(target_os = "linux")]
-    pub use crate::linux::gpu;
+    #[cfg(unix)]
+    pub use crate::platform::gpu;
     pub mod hotkeys;
     pub mod icons;
     #[cfg(windows)]
     pub mod input;
-    #[cfg(target_os = "linux")]
-    pub use crate::linux::input;
+    #[cfg(unix)]
+    pub use crate::platform::input;
     pub mod lifecycle;
     #[cfg(windows)]
     pub mod load;
-    #[cfg(target_os = "linux")]
-    pub use crate::linux::load;
+    #[cfg(unix)]
+    pub use crate::platform::load;
     #[cfg(windows)]
     pub mod nvidia;
-    #[cfg(target_os = "linux")]
-    pub use crate::linux::nvidia;
+    #[cfg(unix)]
+    pub use crate::platform::nvidia;
     #[cfg(windows)]
     pub mod obs;
-    #[cfg(target_os = "linux")]
-    pub use crate::linux::obs;
+    #[cfg(unix)]
+    pub use crate::platform::obs;
     pub mod online;
     #[cfg(windows)]
     pub mod overlays;
@@ -67,21 +73,21 @@ pub mod modules {
     #[cfg(windows)]
     pub mod power;
     pub mod recovery;
-    #[cfg(target_os = "linux")]
-    pub use crate::linux::power;
+    #[cfg(unix)]
+    pub use crate::platform::power;
     #[cfg(windows)]
     pub mod priority;
-    #[cfg(target_os = "linux")]
-    pub use crate::linux::priority;
+    #[cfg(unix)]
+    pub use crate::platform::priority;
     pub mod protox;
     #[cfg(windows)]
     pub mod render_hook;
-    #[cfg(target_os = "linux")]
-    pub use crate::linux::render_hook;
+    #[cfg(unix)]
+    pub use crate::platform::render_hook;
     #[cfg(windows)]
     pub mod replay;
-    #[cfg(target_os = "linux")]
-    pub use crate::linux::replay;
+    #[cfg(unix)]
+    pub use crate::platform::replay;
     pub mod resource;
     pub mod site_icons;
     pub mod sites;
@@ -89,19 +95,19 @@ pub mod modules {
     pub mod sounds;
     #[cfg(windows)]
     pub mod specs;
-    #[cfg(target_os = "linux")]
-    pub use crate::linux::specs;
+    #[cfg(unix)]
+    pub use crate::platform::specs;
     #[cfg(windows)]
     pub mod spotify;
-    #[cfg(target_os = "linux")]
-    pub use crate::linux::spotify;
+    #[cfg(unix)]
+    pub use crate::platform::spotify;
     pub mod swapper;
     #[cfg(windows)]
     pub mod swapper_watch;
     #[cfg(windows)]
     pub mod updater;
-    #[cfg(target_os = "linux")]
-    pub use crate::linux::updater;
+    #[cfg(unix)]
+    pub use crate::platform::updater;
     pub mod userscripts;
     pub mod zip;
 }
@@ -112,6 +118,8 @@ static CONFIG: LazyLock<Mutex<config::Config>> = LazyLock::new(|| Mutex::new(con
 static JS_VERSION: LazyLock<Mutex<String>> = LazyLock::new(|| Mutex::new("0.0.0".to_string()));
 
 fn main() {
+    #[cfg(target_os = "macos")]
+    let _framework = mac::application::load_framework();
     let _ = api_hash(sys::CEF_API_VERSION_LAST, 0);
 
     if modules::obs::handle_cli_flags() || modules::dev::handle_cli_flags() {
@@ -139,6 +147,8 @@ fn main() {
     if code >= 0 {
         std::process::exit(code);
     }
+    #[cfg(target_os = "macos")]
+    mac::application::install();
     std::sync::LazyLock::force(&modules::eventlog::START);
 
     let bench = modules::bench::config();
@@ -199,13 +209,15 @@ fn main() {
         std::process::exit(1);
     }
 
+    #[cfg(target_os = "macos")]
+    mac::application::install_menu();
     run_message_loop();
     modules::online::set_on_site(false);
     debug_print!("main: message loop ended");
     shutdown();
     debug_print!("main: cef shut down");
 
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     app::remove_frame_timing_mapping();
 
     if bench.is_none() {

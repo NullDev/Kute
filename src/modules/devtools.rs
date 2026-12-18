@@ -46,7 +46,7 @@ pub fn click(browser: &Browser, x: i32, y: i32) {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 pub fn bring_to_front(browser: &Browser) {
     call(browser, "Page.bringToFront", None);
 }

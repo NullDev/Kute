@@ -41,7 +41,6 @@ pub fn settings_dir() -> path::PathBuf {
     path::PathBuf::from(env::var("USERPROFILE").unwrap()).join("Documents").join("kute")
 }
 
-// $XDG_CONFIG_HOME/kute, the linux counterpart of Documents\kute
 #[cfg(target_os = "linux")]
 pub fn settings_dir() -> path::PathBuf {
     env::var_os("XDG_CONFIG_HOME")
@@ -51,7 +50,14 @@ pub fn settings_dir() -> path::PathBuf {
         .join("kute")
 }
 
-// refuses stuff like `https://krunker.io:pw@example.com/`
+#[cfg(target_os = "macos")]
+pub fn settings_dir() -> path::PathBuf {
+    path::PathBuf::from(env::var_os("HOME").unwrap_or_default())
+        .join("Library")
+        .join("Application Support")
+        .join("Kute")
+}
+
 pub fn krunker_path(url: &str) -> Option<&str> {
     let (scheme, rest) = url.split_once("://")?;
     if scheme != "https" && scheme != "http" {
@@ -70,7 +76,6 @@ pub fn krunker_path(url: &str) -> Option<&str> {
     Some(path.split(['?', '#']).next().unwrap_or(""))
 }
 
-// KUTE_API_URL points a dev client at a local server, the page gets it through get-info
 pub fn api_url() -> String {
     env::var("KUTE_API_URL")
         .map(|url| url.trim_end_matches('/').to_string())
@@ -87,6 +92,11 @@ pub fn downloads_dir() -> path::PathBuf {
         .filter(|dir| !dir.is_empty())
         .map(path::PathBuf::from)
         .unwrap_or_else(|| path::PathBuf::from(env::var_os("HOME").unwrap_or_default()).join("Downloads"))
+}
+
+#[cfg(target_os = "macos")]
+pub fn downloads_dir() -> path::PathBuf {
+    path::PathBuf::from(env::var_os("HOME").unwrap_or_default()).join("Downloads")
 }
 
 #[cfg(windows)]
@@ -119,7 +129,6 @@ pub fn download_target(suggested: &str) -> path::PathBuf {
         return target;
     }
 
-    // "settings (1).txt", like chromium
     let stem = Path::new(&name).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
     let extension = Path::new(&name).extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
     for index in 1..1000 {
@@ -135,7 +144,6 @@ pub fn exe_dir() -> path::PathBuf {
     env::current_exe().unwrap().parent().unwrap().to_path_buf()
 }
 
-// the portable zip ships this file, such a folder is not an msi install and must never run one
 #[cfg(windows)]
 pub fn is_portable() -> bool {
     static PORTABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -146,7 +154,6 @@ pub fn config<T: serde::de::DeserializeOwned>(setting: &str, default: T) -> T {
     CONFIG.lock().unwrap().get(setting).unwrap_or(default)
 }
 
-// subprocesses only: their CONFIG is a copy from process start, and a page reload keeps the renderer process
 pub fn config_on_disk<T: serde::de::DeserializeOwned>(setting: &str, default: T) -> T {
     if let Some(value) = crate::modules::recovery::setting(setting) {
         return serde_json::from_value(value).unwrap_or(default);
@@ -158,7 +165,6 @@ pub fn config_on_disk<T: serde::de::DeserializeOwned>(setting: &str, default: T)
         .unwrap_or(default)
 }
 
-// None for the browser process
 pub fn process_type() -> Option<String> {
     env::args().find_map(|arg| arg.strip_prefix("--type=").map(str::to_string))
 }
@@ -167,16 +173,13 @@ pub fn has_arg(wanted: &str) -> bool {
     env::args().any(|arg| arg == wanted)
 }
 
-// chromium only reads --raise-timer-frequency in chrome_main.cc, so every process does it itself
 pub fn raise_timer_frequency() {
-    // linux timers are not tick based, nothing to raise
     #[cfg(windows)]
     unsafe {
         windows::Win32::Media::timeBeginPeriod(1);
     }
 }
 
-// CefStringUserfree has no Display
 pub fn cef_to_string(value: &cef::CefStringUserfree) -> String {
     cef::CefStringUtf16::from(value).to_string()
 }
@@ -185,7 +188,6 @@ pub fn cef_str(value: Option<&cef::CefString>) -> String {
     value.map(|v| v.to_string()).unwrap_or_default()
 }
 
-// substring match on the class name. chromium keeps spare widget windows, so the largest one wins
 #[cfg(windows)]
 pub fn find_child_window_by_class(parent: HWND, class_name: &str) -> HWND {
     let mut data = (HWND::default(), class_name, 0i64);
@@ -269,7 +271,6 @@ mod tests {
         assert_eq!(krunker_path("https://assets.krunker.io/textures/a.png?build=x"), Some("textures/a.png"));
         assert_eq!(krunker_path("https://krunker.io:443/css/main.css#x"), Some("css/main.css"));
         assert_eq!(krunker_path("http://user-assets.krunker.io/m1/a.obj"), Some("m1/a.obj"));
-        // krunker.io as user name, the host is example.com
         assert_eq!(krunker_path("https://krunker.io:pw@example.com/"), None);
         assert_eq!(krunker_path("https://krunker.io@example.com/css/main.css"), None);
         assert_eq!(krunker_path("https://example.com/krunker.io/css/main.css"), None);

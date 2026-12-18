@@ -10,7 +10,6 @@ use std::fs;
 use windows::core::w;
 
 const FILE_VERSION: u32 = 1;
-// other programs of the same user can't decrypt our blobs
 const ENTROPY: &[u8] = b"kute-accounts-v1";
 const MAX_ACCOUNTS: usize = 64;
 const MAX_FIELD: usize = 256;
@@ -21,7 +20,6 @@ struct Store {
     accounts: Vec<Stored>,
 }
 
-// hex encoded DPAPI blobs
 #[derive(Serialize, Deserialize, Clone)]
 struct Stored {
     username: String,
@@ -70,7 +68,7 @@ fn protect(text: &str) -> Option<String> {
     dpapi::protect(text, ENTROPY, w!("kute account"))
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 fn protect(text: &str) -> Option<String> {
     dpapi::protect(text, ENTROPY, "kute account")
 }
@@ -100,7 +98,6 @@ pub fn list() -> Vec<Public> {
         .collect()
 }
 
-// false on invalid fields, duplicate name or full list
 pub fn add(credentials: &Credentials) -> bool {
     if !valid(&credentials.username) || !valid(&credentials.password) {
         return false;
@@ -131,7 +128,6 @@ pub fn remove(username: &str) {
     save(&accounts);
 }
 
-// names missing from `order` keep their relative order after the listed ones, so a stale page can't drop an account
 pub fn reorder(order: &[String]) {
     let mut accounts: Vec<(Option<usize>, Stored)> = load()
         .into_iter()
@@ -144,7 +140,6 @@ pub fn reorder(order: &[String]) {
     save(&accounts.into_iter().map(|(_, stored)| stored).collect::<Vec<_>>());
 }
 
-// fills and submits krunker's open login form over CDP, page scripts can't see that
 #[cfg(windows)]
 pub fn login(browser: &Browser, username: &str) {
     if let Some(expression) = login_script(username) {
@@ -152,11 +147,9 @@ pub fn login(browser: &Browser, username: &str) {
     }
 }
 
-// fills krunker's open login form, run with devtools::evaluate. None when the account is unknown or does not decrypt
 pub fn login_script(username: &str) -> Option<String> {
     let stored = load().into_iter().find(|stored| unprotect(&stored.username).as_deref() == Some(username))?;
     let password = unprotect(&stored.password)?;
-    // serde string = valid JS string literal
     let (Ok(name), Ok(pass)) = (serde_json::to_string(username), serde_json::to_string(&password)) else {
         return None;
     };

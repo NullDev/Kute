@@ -9,7 +9,6 @@ struct UserFlags {
 }
 
 pub fn load() -> Vec<String> {
-    // "example" is not read, only "flags" and "disabled_defaults" are
     let example_flags: &str = r#"
 {
     "flags": [],
@@ -20,6 +19,8 @@ pub fn load() -> Vec<String> {
 }"#;
 
     let defaults: Vec<String> = serde_json::from_str(constants::DEFAULT_FLAGS).unwrap();
+    #[cfg(target_os = "macos")]
+    let defaults: Vec<String> = defaults.into_iter().filter(|flag| !constants::MAC_SKIPPED_FLAGS.contains(&flag.as_str())).collect();
     let off = crate::modules::recovery::overrides();
     if off.no_user_flags {
         return defaults;
@@ -47,7 +48,6 @@ pub fn load() -> Vec<String> {
 
     let flaglist = match serde_json::from_str::<UserFlags>(&flaglist_string) {
         Ok(config) if is_old_example(&config) => {
-            // the old example put --disable-gpu-vsync into the live list, which broke vsync with uncapFps off
             flaglist_file.set_len(0).ok();
             flaglist_file.write_all(example_flags.as_bytes()).ok();
             return defaults;
@@ -67,7 +67,6 @@ pub fn load() -> Vec<String> {
         .collect()
 }
 
-// the player's own flags as written, sorted so two reads compare equal
 pub fn user_flags() -> Vec<String> {
     let path = utils::settings_dir().join("user_flags.json");
     let mut flags: Vec<String> = fs::read_to_string(path)
@@ -79,7 +78,6 @@ pub fn user_flags() -> Vec<String> {
     flags
 }
 
-// untouched since it was written, a file someone edited differs in some way
 fn is_old_example(config: &UserFlags) -> bool {
     config.flags.len() == 1 && config.flags.contains("--disable-gpu-vsync") && config.disabled_defaults.iter().all(|flag| flag.is_empty())
 }

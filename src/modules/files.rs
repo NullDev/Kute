@@ -16,7 +16,6 @@ pub fn safe_name(name: &str) -> bool {
             .any(|c| c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*'))
 }
 
-// "a/b/c.png" (either slash) -> relative path of safe names. empty = the folder itself
 pub fn safe_relative(path: &str) -> Option<PathBuf> {
     let mut relative = PathBuf::new();
     let parts: Vec<&str> = path.split(['/', '\\']).filter(|part| !part.is_empty()).collect();
@@ -36,7 +35,6 @@ pub fn to_slashes(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
-// freedesktop trash through gio, never a plain delete: the player expects to get it back
 #[cfg(target_os = "linux")]
 pub fn recycle(path: &Path) -> io::Result<()> {
     let status = std::process::Command::new("gio").arg("trash").arg("--").arg(path).status()?;
@@ -50,6 +48,16 @@ pub fn recycle(path: &Path) -> io::Result<()> {
 pub fn reveal(path: &Path) {
     let folder = if path.is_file() { path.parent().unwrap_or(path) } else { path };
     crate::linux::sys::open(folder);
+}
+
+#[cfg(target_os = "macos")]
+pub fn recycle(path: &Path) -> io::Result<()> {
+    crate::mac::sys::trash(path)
+}
+
+#[cfg(target_os = "macos")]
+pub fn reveal(path: &Path) {
+    crate::mac::sys::reveal(path);
 }
 
 #[cfg(windows)]
@@ -74,7 +82,6 @@ pub fn recycle(path: &Path) -> io::Result<()> {
 pub fn reveal(path: &Path) {
     let mut command = std::process::Command::new("explorer.exe");
     if path.is_file() {
-        // explorer wants the quotes after the comma
         command.raw_arg(format!("/select,\"{}\"", path.display()));
     } else {
         command.arg(path);
@@ -82,7 +89,6 @@ pub fn reveal(path: &Path) {
     command.spawn().ok();
 }
 
-// standard base64 only
 pub fn decode_base64(text: &str) -> Option<Vec<u8>> {
     let value = |c: u8| -> Option<u32> {
         Some(match c {

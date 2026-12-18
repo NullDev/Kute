@@ -185,6 +185,16 @@ fn identity() -> Identity {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn identity() -> Identity {
+    let var = |name: &str| std::env::var(name).unwrap_or_default();
+    Identity {
+        profile: var("HOME"),
+        user: var("USER"),
+        computer: crate::mac::sys::sysctl_string("kern.hostname").unwrap_or_default(),
+    }
+}
+
 fn redact_with(text: &str, who: &Identity) -> String {
     let mut text = text.to_string();
     if who.profile.len() >= 3 {
@@ -209,9 +219,14 @@ fn redact(text: &str) -> String {
 fn kute_section() -> Value {
     let exe_dir = utils::exe_dir();
     let downloaded_bundle = fs::metadata(exe_dir.join("resources/bundle.js")).map(|meta| meta.len()).unwrap_or(0);
-    let libcef = fs::metadata(exe_dir.join(if cfg!(windows) { "libcef.dll" } else { "libcef.so" }))
-        .map(|meta| meta.len())
-        .ok();
+    let libcef_path = if cfg!(windows) {
+        "libcef.dll"
+    } else if cfg!(target_os = "macos") {
+        "../Frameworks/Chromium Embedded Framework.framework/Chromium Embedded Framework"
+    } else {
+        "libcef.so"
+    };
+    let libcef = fs::metadata(exe_dir.join(libcef_path)).map(|meta| meta.len()).ok();
     let mut running: serde_json::Map<String, Value> = app::PATCHES
         .iter()
         .map(|patch| {
@@ -230,9 +245,11 @@ fn kute_section() -> Value {
     let portable = utils::is_portable();
     #[cfg(target_os = "linux")]
     let portable = std::env::var_os("APPIMAGE").is_none();
+    #[cfg(target_os = "macos")]
+    let portable = false;
     #[cfg(windows)]
     let update = crate::modules::updater::status_json();
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     let update = Value::Null;
     json!({
         "version": env!("CARGO_PKG_VERSION"),
@@ -515,6 +532,40 @@ mod system {
         let kute: Vec<Value> = std::iter::once(own)
             .chain(sys::child_pids())
             .map(|pid| json!({ "pid": pid, "rssMb": rss_mb(pid) }))
+            .collect();
+        (kute.into(), Value::Array(Vec::new()))
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod system {
+    use crate::mac::sys;
+    use serde_json::{Value, json};
+
+    pub fn os() -> Value {
+        json!({
+            "version": sys::sysctl_string("kern.osproductversion"),
+            "build": sys::sysctl_string("kern.osversion"),
+            "kernel": sys::sysctl_string("kern.osrelease"),
+            "model": sys::sysctl_string("hw.model"),
+        })
+    }
+
+    pub fn drivers() -> Value {
+        Value::Null
+    }
+
+    pub fn memory() -> Value {
+        json!({
+            "totalMb": sys::sysctl_u64("hw.memsize").map(|bytes| bytes / (1024 * 1024)),
+        })
+    }
+
+    pub fn processes() -> (Value, Value) {
+        let own = std::process::id() as i32;
+        let kute: Vec<Value> = std::iter::once(own)
+            .chain(sys::child_pids())
+            .map(|pid| json!({ "pid": pid, "rssMb": sys::resident_mb(pid) }))
             .collect();
         (kute.into(), Value::Array(Vec::new()))
     }

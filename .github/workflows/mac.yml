@@ -1,0 +1,175 @@
+name: mac
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit or branch to build, the caller's own when empty
+        type: string
+        default: ""
+      require_notarized:
+        description: Fail when the app is not signed and notarized
+        type: boolean
+        default: false
+  push:
+    branches:
+      - run-mac
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build, sign and start the Mac app
+    runs-on: macos-latest
+    timeout-minutes: 75
+    env:
+      KUTE_SMOKE_FRESH: 1
+      HAS_CERTIFICATE: ${{ secrets.MAC_CERTIFICATE_P12 != '' }}
+      HAS_NOTARY_KEY: ${{ secrets.MAC_NOTARY_KEY != '' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          lfs: false
+
+      - name: Fetch the Mac CEF
+        run: |
+          git lfs install --local
+          git lfs pull --include "resources/cef-mac/**"
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: mac
+
+      - name: Install Ninja
+        run: command -v ninja || brew install ninja
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build
+        run: bun run build:mac
+
+      - name: Import the certificate
+        id: certificate
+        if: env.HAS_CERTIFICATE == 'true'
+        env:
+          MAC_CERTIFICATE_P12: ${{ secrets.MAC_CERTIFICATE_P12 }}
+          MAC_CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/kute-signing.keychain-db"
+          keychain_password="$(uuidgen)"
+          printf '%s' "$MAC_CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          curl -fsSL -o "$RUNNER_TEMP/DeveloperIDG2CA.cer" https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$MAC_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm -f "$RUNNER_TEMP/certificate.p12"
+          identity="$(security find-identity -v -p codesigning "$keychain" | awk '/Developer ID Application/ { print $2; exit }')"
+          if [ -z "$identity" ]; then
+            echo "no Developer ID Application identity in the keychain"
+            security find-identity -v "$keychain"
+            exit 1
+          fi
+          echo "identity=$identity" >> "$GITHUB_OUTPUT"
+
+      - name: Bundle the app
+        env:
+          KUTE_MAC_IDENTITY: ${{ steps.certificate.outputs.identity }}
+        run: |
+          bun macapp.js
+          mkdir -p target/mac/smoke
+          codesign --verify --deep --strict --verbose=2 target/mac/Kute.app
+          codesign -dvv target/mac/Kute.app 2>&1 | grep -E "Authority|TeamIdentifier|Timestamp|flags|Identifier|Signature" | tee target/mac/smoke/signature.txt
+
+      - name: Notarize
+        if: steps.certificate.outcome == 'success' && env.HAS_NOTARY_KEY == 'true'
+        env:
+          MAC_NOTARY_KEY: ${{ secrets.MAC_NOTARY_KEY }}
+          MAC_NOTARY_KEY_ID: ${{ secrets.MAC_NOTARY_KEY_ID }}
+          MAC_NOTARY_ISSUER_ID: ${{ secrets.MAC_NOTARY_ISSUER_ID }}
+        run: |
+          key="$RUNNER_TEMP/notary-key.p8"
+          printf '%s\n' "$MAC_NOTARY_KEY" > "$key"
+          ditto -c -k --keepParent target/mac/Kute.app "$RUNNER_TEMP/Kute-notarize.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/Kute-notarize.zip" --key "$key" --key-id "$MAC_NOTARY_KEY_ID" --issuer "$MAC_NOTARY_ISSUER_ID" --wait --timeout 20m --output-format json > target/mac/smoke/notary.json || true
+          cat target/mac/smoke/notary.json
+          id="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("id", ""))' target/mac/smoke/notary.json || true)"
+          status="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("status", ""))' target/mac/smoke/notary.json || true)"
+          if [ -n "$id" ]; then
+            xcrun notarytool log "$id" --key "$key" --key-id "$MAC_NOTARY_KEY_ID" --issuer "$MAC_NOTARY_ISSUER_ID" target/mac/smoke/notary-log.json || true
+          fi
+          rm -f "$key"
+          if [ "$status" = "Accepted" ]; then
+            xcrun stapler staple target/mac/Kute.app
+          elif [ "$status" = "Invalid" ] || [ "$status" = "Rejected" ]; then
+            echo "::error::Apple's notary service answered $status"
+            exit 1
+          else
+            echo "::warning::no verdict from Apple's notary service in time (status: ${status:-none}), the app is signed but not stapled"
+          fi
+
+      - name: Ask Gatekeeper
+        if: steps.certificate.outcome == 'success'
+        run: |
+          xcrun stapler validate target/mac/Kute.app 2>&1 | tee target/mac/smoke/gatekeeper.txt || true
+          spctl --assess --type execute -vvv target/mac/Kute.app 2>&1 | tee -a target/mac/smoke/gatekeeper.txt || true
+
+      - name: Check that the app is notarized
+        if: inputs.require_notarized
+        run: |
+          xcrun stapler validate target/mac/Kute.app
+          spctl --assess --type execute -vvv target/mac/Kute.app
+
+      - name: Start the app
+        run: bun scripts/mac-smoke.mjs app
+
+      - name: Pack the app
+        run: ditto -c -k --keepParent target/mac/Kute.app target/mac/kute-silicon-macos.zip
+
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: |
+          for report in target/mac/smoke/*/report.md; do
+            [ -f "$report" ] && cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          done
+          for note in signature gatekeeper; do
+            if [ -f "target/mac/smoke/$note.txt" ]; then
+              { echo "### $note"; echo '```'; cat "target/mac/smoke/$note.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+          true
+
+      - name: Upload the reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: kute-mac-smoke-${{ github.sha }}
+          path: target/mac/smoke
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload the app
+        uses: actions/upload-artifact@v7
+        with:
+          name: kute-silicon-macos-zip-${{ github.sha }}
+          path: target/mac/kute-silicon-macos.zip
+          if-no-files-found: error
+          retention-days: 7

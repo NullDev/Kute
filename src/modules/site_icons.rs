@@ -201,7 +201,13 @@ fn find_icon(agent: &ureq::Agent, page: &str) -> Option<Vec<u8>> {
 }
 
 fn agent() -> ureq::Agent {
-    let system = if cfg!(windows) { "Windows NT 10.0; Win64; x64" } else { "X11; Linux x86_64" };
+    let system = if cfg!(windows) {
+        "Windows NT 10.0; Win64; x64"
+    } else if cfg!(target_os = "macos") {
+        "Macintosh; Intel Mac OS X 10_15_7"
+    } else {
+        "X11; Linux x86_64"
+    };
     ureq::Agent::config_builder()
         .timeout_global(Some(REQUEST_TIMEOUT))
         .user_agent(format!(

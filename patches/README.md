@@ -35,6 +35,8 @@ Plain `git diff` files against `chromium/src` at 158.0.8127.108 (CEF branch 8127
 - `17-skip-canvas-perf-sampling.patch`: `third_party/blink/renderer/core/html/canvas/canvas_performance_monitor.cc`, feature `KuteSkipCanvasPerfSampling`, off by default, Kute turns it on for the "Skip Canvas Statistics" setting. Every 100th main thread task that draws to a canvas is sampled for UMA, and `RecordMetrics` then walks every PartitionAlloc bucket (`Partitions::TotalActiveBytes()`) for histograms this build never uploads. With the feature on no task is sampled, everything else takes the path 99 of 100 tasks take in stock. From the KCC patch set (`KccSkipCanvasPerfSampling`). Measured 2026-12-06 in Krunker's menu (12900K, about 700 FPS): 58 `CanvasPerformanceMonitor::RecordMetrics` slices in 6 s, median 0.14 ms, max 0.56 ms, a one frame stall about ten times a second; with the feature 0.
 - `18-no-pointer-lock-esc-cooldown.patch`: `chrome/browser/ui/exclusive_access/pointer_lock_controller.cc`, feature `KuteNoPointerLockEscCooldown`, off by default, Kute turns it on for the "Instant Relock After Esc" setting. Chrome refuses a pointer lock request for 1.25 s after the user left a lock with Esc (`kUserEscapeCooldown`, "Pointer lock cannot be acquired immediately after the user has exited the lock") unless the page itself unlocked or the tab is fullscreen. Kute's F11 is window fullscreen, so it applied to every player: Esc, click back into the game right away, and the click did nothing. The feature skips only that check: the user gesture requirement, Blink's own rate limit and Esc always releasing the lock stay. It removes a protection meant for browsing arbitrary sites, fine for a client that loads one game. From the KCC patch set (`KccNoPointerLockEscCooldown`). Checked 2026-12-06 in Kute: a relock 0.3 s after Esc is rejected with the previous DLL, 0.2 s after Esc it locks with the feature, 2 s after Esc it locks either way.
 - `19-key-up-after-handled-key.patch`: `content/browser/renderer_host/render_widget_host_impl.{h,cc}`, feature `KuteKeyUpAfterHandledKey`, off by default, Kute turns it on for the "Release Held Keys After Esc" setting. A back-port of upstream `b642cf8610` (crbug.com/577459425, in Chromium 160), behind a switch here. When the browser handles a key down (Esc while the pointer is locked, an accelerator), Chromium drops every following key up until the next key down, whatever key it belongs to: hold W, press Esc, release W, and the page never sees W go up, so the game keeps it held until it is pressed again. With the feature the handled key is remembered by its physical key (`ui::DomCode`) and only its own key up is swallowed; Char suppression and the pre-handling of the Esc key up stay as before. Checked 2026-12-06 in Kute with posted key messages carrying scan codes: the previous DLL delivers W's key down and no key up after Esc, with the feature `keydown:KeyW`, `keyup:KeyW`. Drop it on a Chromium bump to 160 or later. Re-anchored by hand for Chromium 158, which restructured the branch for key press listeners (browser side handlers that get a key before the page).
+- `20-mac.patch`: macOS only, applies on top of 08 to 10 and 12, the Windows and Linux code is untouched. Three things the Linux set leaves out on a Mac. `cef/BUILD.gn`: on macOS CEF's library is its own target (`cef_framework`), which 12 does not reach, so it gets `thinlto_optimize_max` the same way (the framework's link line says `--lto-O2` instead of `--lto-O0`, the binary grows from 247 to 263 MB). `display_scheduler.cc`: the Linux branches of the limiter (the host's `KuteFrameTiming` block through `shm_open`, `target_fps` read from it) also count for `IS_MAC`, and the last 2 ms wait on `mach_wait_until`, the clock `base::TimeTicks` runs on there, instead of `clock_nanosleep`. `kute_present_stats.{h,cc}`: the Linux branch also for `IS_MAC`. No new feature switch, 08 and 10 carry theirs. State 2026-12-18: it compiles and links in the cross build below and the feature names are in the framework. Nothing of it has run on a Mac yet, so there is no measurement.
+- `21-mac-cross-build.patch`: build files only, nothing that ships changes. Needed to build the Mac target on a Linux host. `media/media_options.gni` and `rlz/buildflags/buildflags.gni`: two asserts also fire for the Linux host toolchain, which only builds helper tools such as `mksnapshot`, as soon as CEF's standard Mac arguments (`enable_cdm_host_verification`, `enable_rlz`) are set. They now hold for the target toolchain only. `cef/BUILD.gn`: without a V8 context snapshot the framework bundles `snapshot_blob.bin` but does not depend on the step that makes it (`//v8:run_mksnapshot_default`, `chrome/BUILD.gn` has it at the same place).
 
 Every patch is the exact diff of the tree the shipped DLL was built from. Since 2026-10-01 each one has a feature switch and a setting in Kute's Engine category (`src/app.rs::PATCHES` maps setting to feature), so a player and the auto-detect bench can turn any of them off: a `--disable-features=` line is pushed for a setting that is off, and Chromium lets the disable list win over `user_flags.json`.
 
@@ -57,7 +59,7 @@ What the shipped DLL was built with: CEF branch 8127, CEF commit `89004482e7003e
    py -3.12 automate-git.py --download-dir=C:\cef --branch=8127 --checkout=89004482e7003e635a6178275ac8c294c1512103 --x64-build --no-chromium-history --with-pgo-profiles --no-build --no-distrib
    ```
 
-3. Apply the patches in `chromium\src`, in order, 01 to 08 and 12 to 19 (09 to 11 are Linux only). 12 changes a file of the nested `cef` repo and 15 files of the nested `v8` repo, `git apply` from `chromium\src` handles both:
+3. Apply the patches in `chromium\src`, in order, 01 to 08 and 12 to 19 (09 to 11 are Linux only, 20 and 21 macOS only). 12 changes a file of the nested `cef` repo and 15 files of the nested `v8` repo, `git apply` from `chromium\src` handles both:
 
    ```
    git apply <kute>\patches\01-input-priority.patch
@@ -136,6 +138,67 @@ Same CEF branch, commit and Chromium version as above. Built in a WSL2 Ubuntu 24
 6. `strip --strip-unneeded` the library into `resources/cef-linux/libcef.so` and copy `v8_context_snapshot.bin` from the same build next to it, always both, and commit them (Git LFS). `postbuild.js` copies `resources/cef-linux/` over the stock runtime on Linux, `resources/cef/` on Windows.
 
 Checked in WSLg (2026-10-05): every Linux feature name is in the binary, `KuteRawInputMovementOnly` is not. With a limit of 30 and 60 the game page ran at exactly 30 and 60 FPS (median frame 33.3 and 16.7 ms), the stock `libcef.so` with the same flags at 348 and 251. WSLg cannot say anything about pacing or latency.
+
+## Rebuilding the framework (macOS arm64, cross build on Linux)
+
+Same CEF branch, commit and Chromium version as above. Built without a Mac: Chromium's build configuration allows a Linux host for `target_os = "mac"` (`build/config/BUILDCONFIG.gn`), its clang and lld write Mach-O, and a Linux host gets the Mac pieces of the toolchain from the same servers as everything else (`mig`, clang's Mac runtime, the Apple Silicon PGO profile). Built 2026-12-18 in the WSL2 distro of the Linux build, in a copy of that tree. It has NOT run on a Mac yet, what is known is under "Checked" below.
+
+1. The macOS SDK. Chromium 158 wants SDK 27.0 (`build/config/mac/mac_sdk.gni`), which Xcode 27.0 and 27.1 carry. Download the `.xip` from Apple with an Apple ID, unpack it on Linux (`xar`, `pbzx`, `cpio`; only `Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs` and the version files are needed, about 1 GB) and link the folder that holds `Contents` as `chromium/src/build/mac_files/xcode_binaries`. Apple stores a hard linked file once in the archive and fills every other name with placeholder bytes, so the unpacker has to resolve those or thousands of headers are empty. The SDK is Apple's: it never goes into this repo, its LFS files or a CI artifact.
+
+2. Add `target_os = ['mac']` to `.gclient`, then `gclient sync --nohooks --no-history` and `gclient runhooks`. That fetches `third_party/mig`, clang's `lib/darwin` runtime and `chrome/build/pgo_profiles/chrome-mac-arm-*.profdata`.
+
+3. Apply the Linux set (01, 02, 04, 05, 06, 08 to 13, 15 to 19), then 20 and 21. 03 and 07 only touch Windows files and 14 only sets a Windows compiler flag.
+
+4. `out/mac_arm64/args.gn` by hand, CEF's `gn_args.py` takes the platform from the machine it runs on. The first four lines are the cross build, the last one is ours, the rest is what CEF writes for a Mac release build plus the codec and symbol lines of our other builds:
+
+   ```
+   target_os="mac"
+   target_cpu="arm64"
+   use_system_xcode=false
+   enable_dsyms=false
+   alternate_cdm_storage_id_key="968b476909da4373b08903c28e859454"
+   enable_cdm_host_verification=true
+   enable_cdm_storage_id=true
+   enable_rlz=true
+   clang_use_chrome_plugins=false
+   disable_fieldtrial_testing_config=true
+   enable_background_mode=false
+   enable_downgrade_processing=false
+   enable_precompiled_headers=false
+   enable_resource_allowlist_generation=false
+   enable_widevine=true
+   ffmpeg_branding="Chrome"
+   forbid_non_component_debug_builds=false
+   is_component_build=false
+   is_debug=false
+   is_official_build=true
+   optimize_webui=true
+   proprietary_codecs=true
+   symbol_level=0
+   blink_symbol_level=0
+   v8_symbol_level=0
+   v8_builtins_profiling_log_file="//v8/tools/builtins-pgo/profiles/kute-krunker-linux.profile"
+   ```
+
+   The clang profile is Chromium's stock one for Apple Silicon. A Krunker profile has to be recorded on a real Mac (other function names, other platform code). The V8 builtins profile is the Linux one (`15-krunker-builtins-linux.profile`, copied as on Linux): V8 itself applies its x64 profile to arm64 (`v8/BUILD.gn`: "x64 profile can be applied to arm64 but not the other way round"), and `mksnapshot` aborts on a profile that does not fit a builtin, which it did not.
+
+5. Build only the framework, CEF's sample apps need `ibtool`, which exists on a Mac only:
+
+   ```
+   autoninja -C out/mac_arm64 cef:cef_framework
+   ```
+
+   52,831 steps, 1 h 38 min on an i9-12900K with 20 threads. With the patches on top of an unpatched build in the same folder another 24 min.
+
+6. The result is `out/mac_arm64/Chromium Embedded Framework.framework` in the versioned layout (`Versions/A`, the official distribution ships the content of `Versions/A` flat). Copy two files of `Versions/A` into `resources/cef-mac/` and commit them together (Git LFS): the binary `Chromium Embedded Framework` and `Resources/snapshot_blob.bin`. `macapp.js` copies that folder over the official framework `cef-dll-sys` downloaded, like `postbuild.js` does with `resources/cef` on Windows. `KUTE_MAC_STOCK=1` leaves the official one alone, `KUTE_MAC_FRAMEWORK=<framework folder>` takes a whole framework from somewhere else, either layout.
+
+   Why two files are enough: compared file by file, 225 of the 231 files are byte for byte the official ones. The three `Libraries/*.dylib` and `Info.plist` differ in build stamps only (same sizes). `resources.pak` has the same ids and aliases and differs in one resource, the `chrome://credits` page (`IDR_ABOUT_UI_CREDITS_HTML`). The snapshot has to be ours: a cross build has no V8 context snapshot (`use_v8_context_snapshot` is off when the host is not a Mac, its generator is a program for the target), so our binary loads `Resources/snapshot_blob.bin` where the official one loads `v8_context_snapshot.arm64.bin`. The official snapshot and `webui_code_cache.arm64.pak` stay in the bundle unused, our binary never names them. A build on a Mac would have the context snapshot, which saves a little time whenever a page gets its JavaScript context.
+
+Checked 2026-12-18, all of it by reading the files, nothing was started:
+
+- The unpatched build against the official `cef_binary_158.0.7` `macosarm64` framework: the same 247 `cef_*` exports, the same linked libraries, the same install name, SDK 27.0 and minimum macOS 13.0 on both, the same files except the snapshot named above and `webui_code_cache.arm64.pak` (also made by a program for the target). Binary 247.3 MB, official 245.8 MB.
+- The patched build: the same again, and all 14 names of our switches are in it (`KuteInputNormalPriority`, `KuteFramePacing`, `KuteAudioPannerPerQuantum`, `KuteAudioParamCoalesce`, `KuteCanvasBufferCache`, `KuteFrameLimiter`, `KutePresentStats`, `KuteNoExclusiveAccessBubble`, `KuteCacheGameScripts`, `KuteParkBeginFrames`, `KuteSkipCanvasPerfSampling`, `KuteNoPointerLockEscCooldown`, `KuteKeyUpAfterHandledKey`, `kute_keyed_load_stub_cache`), none of them in the unpatched one. Binary 262.8 MB.
+- `Kute.app` bundled from `resources/cef-mac` over the official framework: every one of the 238 `cef_*` functions the host looks up by name is exported, the API hash strings equal the official framework's, every Mach-O is arm64 with a valid signature, every linked library is in the SDK or the bundle.
 
 ## How the patches were checked
 

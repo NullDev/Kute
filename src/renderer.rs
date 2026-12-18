@@ -34,7 +34,7 @@ pub fn bundle_source() -> String {
     {
         return bundle;
     }
-    #[cfg(all(feature = "auto-update", target_os = "linux"))]
+    #[cfg(all(feature = "auto-update", unix))]
     if downloaded_bundle_allowed()
         && let Some(bundle) = modules::updater::downloaded_bundle()
     {

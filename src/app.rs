@@ -20,11 +20,13 @@ pub fn init_fs() -> result::Result<(), io::Error> {
     let swap_dir = client_dir.join("swapper");
     let scripts_dir = client_dir.join("scripts").join("social");
 
+    #[cfg(not(target_os = "macos"))]
     let resources_dir = utils::exe_dir().join("resources");
 
     fs::create_dir_all(&swap_dir)?;
     fs::create_dir_all(swap_dir.join("css"))?;
     fs::create_dir_all(&scripts_dir)?;
+    #[cfg(not(target_os = "macos"))]
     fs::create_dir_all(&resources_dir)?;
     Ok(())
 }
@@ -74,7 +76,7 @@ fn initial_fps_limit() -> u64 {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 pub fn create_frame_timing_mapping() {
     let Ok(name) = std::ffi::CString::new(format!("/{}", modules::bench::timing_mapping_name())) else {
         return;
@@ -84,7 +86,11 @@ pub fn create_frame_timing_mapping() {
         if fd < 0 {
             return;
         }
-        if libc::ftruncate(fd, SHARED_STATS_SIZE as libc::off_t) == 0 {
+        let sized = libc::ftruncate(fd, SHARED_STATS_SIZE as libc::off_t) == 0 || {
+            let mut info: libc::stat = std::mem::zeroed();
+            libc::fstat(fd, &mut info) == 0 && info.st_size >= SHARED_STATS_SIZE as libc::off_t
+        };
+        if sized {
             let view = libc::mmap(
                 std::ptr::null_mut(),
                 SHARED_STATS_SIZE,
@@ -103,7 +109,7 @@ pub fn create_frame_timing_mapping() {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 pub fn remove_frame_timing_mapping() {
     if let Ok(name) = std::ffi::CString::new(format!("/{}", modules::bench::timing_mapping_name())) {
         unsafe { libc::shm_unlink(name.as_ptr()) };
@@ -234,7 +240,7 @@ pub fn render_adapter() -> u64 {
 pub fn hook_state() -> serde_json::Value {
     #[cfg(windows)]
     let loaded = modules::bench::hook_override().unwrap_or_else(|| *HOOK_AT_START.get().unwrap_or(&true));
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     let loaded = true;
     if !loaded {
         return serde_json::json!({ "state": "off" });
@@ -307,10 +313,12 @@ pub fn load_flags() {
     if config("disableOnlineFeatures", false) {
         flags.push("--host-resolver-rules=MAP kute.lol ~NOTFOUND, MAP *.kute.lol ~NOTFOUND".to_string());
     }
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     flags.push("--enable-features=KutePresentStats".to_string());
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     flags.push("--enable-features=KuteNoExclusiveAccessBubble".to_string());
+    #[cfg(target_os = "macos")]
+    flags.push("--disable-features=AsyncDns".to_string());
     if modules::bench::config().is_none() {
         for patch in PATCHES {
             flags.push(patch.flag(config(patch.setting, patch.default)));
@@ -560,7 +568,7 @@ fn merge_list_switch(cmd: &mut CommandLine, key: &str, value: &str) {
     cmd.append_switch_with_value(Some(&name), Some(&CefString::from(joined.as_str())));
 }
 
-fn merge_spaced_switch(cmd: &mut CommandLine, key: &str, value: &str) {
+fn merge_js_flags(cmd: &mut CommandLine, key: &str, value: &str) {
     let name = CefString::from(key);
     let existing = if cmd.has_switch(Some(&name)) != 0 {
         utils::cef_to_string(&cmd.switch_value(Some(&name)))
@@ -570,7 +578,7 @@ fn merge_spaced_switch(cmd: &mut CommandLine, key: &str, value: &str) {
     let joined = if existing.is_empty() {
         value.to_string()
     } else {
-        format!("{existing} {value}")
+        format!("{existing},{value}")
     };
     cmd.append_switch_with_value(Some(&name), Some(&CefString::from(joined.as_str())));
 }
@@ -626,7 +634,7 @@ wrap_app! {
                 let flag = flag.trim_start_matches("--");
                 match flag.split_once('=') {
                     Some((k, v)) if k == "disable-features" || k == "enable-features" => merge_list_switch(cmd, k, v),
-                    Some((k, v)) if k == "js-flags" => merge_spaced_switch(cmd, k, v),
+                    Some((k, v)) if k == "js-flags" => merge_js_flags(cmd, k, v),
                     Some((k, v)) => cmd.append_switch_with_value(Some(&CefString::from(k)), Some(&CefString::from(v))),
                     None => cmd.append_switch(Some(&CefString::from(flag))),
                 }
@@ -635,8 +643,10 @@ wrap_app! {
             cmd.append_switch(Some(&CefString::from("no-startup-window")));
             cmd.append_switch(Some(&CefString::from("hide-crash-restore-bubble")));
             merge_list_switch(cmd, "disable-features", "UseActionsForBrowserCommands");
-            #[cfg(target_os = "linux")]
+            #[cfg(unix)]
             cmd.append_switch(Some(&CefString::from("no-first-run")));
+            #[cfg(target_os = "macos")]
+            cmd.append_switch(Some(&CefString::from("use-mock-keychain")));
             #[cfg(target_os = "linux")]
             if cmd.has_switch(Some(&CefString::from("ozone-platform"))) == 0 && use_x11() {
                 cmd.append_switch_with_value(Some(&CefString::from("ozone-platform")), Some(&CefString::from("x11")));

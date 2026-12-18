@@ -44,7 +44,16 @@ jobs:
         with:
           ref: master
           fetch-depth: 0
-          lfs: true
+          lfs: false
+
+      - name: Fetch the Windows CEF
+        shell: pwsh
+        run: |
+          git lfs install --local
+          git lfs pull --include "resources/cef/**"
+          if ((Get-Item resources/cef/libcef.dll).Length -lt 100MB) {
+            throw "resources/cef/libcef.dll is still an LFS pointer"
+          }
 
       - name: Bump version
         id: version
@@ -249,7 +258,13 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ needs.release.outputs.commit || 'master' }}
-          lfs: true
+          lfs: false
+
+      - name: Fetch the Linux CEF
+        run: |
+          git lfs install --local
+          git lfs pull --include "resources/cef-linux/**"
+          test "$(stat -c %s resources/cef-linux/libcef.so)" -gt 100000000
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
@@ -302,6 +317,49 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           first=$(gh release view "${{ needs.release.outputs.version }}" --json assets --jq '.assets | map(.name) | sort | .[0]')
+          if [ "$first" != "kute-setup-x86_64.msi" ]; then
+            echo "The first release asset is $first, older clients would run it as the installer."
+            exit 1
+          fi
+
+  mac:
+    name: Mac app
+    needs: release
+    uses: ./.github/workflows/mac.yml
+    with:
+      ref: ${{ needs.release.outputs.commit || 'master' }}
+      require_notarized: true
+    secrets: inherit
+
+  mac-release:
+    name: Add the Mac app to the release
+    needs: [release, mac]
+    if: inputs.mode != 'build only'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download the Mac app
+        uses: actions/download-artifact@v8
+        with:
+          pattern: kute-silicon-macos-zip-*
+          merge-multiple: true
+          path: target
+
+      - name: Attest the Mac app
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: target/kute-silicon-macos.zip
+
+      - name: Add the Mac app to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ needs.release.outputs.version }}" target/kute-silicon-macos.zip --clobber --repo "${{ github.repository }}"
+
+      - name: Check that the installer is still the first asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          first=$(gh release view "${{ needs.release.outputs.version }}" --repo "${{ github.repository }}" --json assets --jq '.assets | map(.name) | sort | .[0]')
           if [ "$first" != "kute-setup-x86_64.msi" ]; then
             echo "The first release asset is $first, older clients would run it as the installer."
             exit 1
