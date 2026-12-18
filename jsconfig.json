@@ -18,6 +18,7 @@
         "postbuild.js",
         "portable.js",
         "macapp.js",
-        "scripts/kutediag.mjs"
+        "scripts/kutediag.mjs",
+        "scripts/mac-smoke.mjs"
     ]
 }
