@@ -10,14 +10,16 @@ const appId = "lol.kute.Kute";
 const appName = "Kute";
 const frameworkName = "Chromium Embedded Framework.framework";
 const overlayDir = path.join(process.cwd(), "resources", "cef-mac");
+const appEntitlements = path.join(process.cwd(), "resources", "mac", "app-entitlements.plist");
+const jitEntitlements = path.join(process.cwd(), "resources", "mac", "helper-jit-entitlements.plist");
 const minimumSystem = "13.0";
 const version = /^version = "([^"]+)"/m.exec(fs.readFileSync(path.join(process.cwd(), "Cargo.toml"), "utf8"))?.[1];
 const helpers = [
-    { suffix: "", id: "" },
-    { suffix: " (Alerts)", id: ".alerts" },
-    { suffix: " (GPU)", id: ".gpu" },
-    { suffix: " (Plugin)", id: ".plugin" },
-    { suffix: " (Renderer)", id: ".renderer" },
+    { suffix: "", id: "", jit: false },
+    { suffix: " (Alerts)", id: ".alerts", jit: false },
+    { suffix: " (GPU)", id: ".gpu", jit: true },
+    { suffix: " (Plugin)", id: ".plugin", jit: false },
+    { suffix: " (Renderer)", id: ".renderer", jit: true },
 ];
 
 /**
@@ -180,32 +182,76 @@ function writeApp(bundle, executable, identifier, binary, helper){
 }
 
 /**
- * @return {boolean}
+ * @param {string} frameworks
+ * @return {string[][]}
+ */
+function codesignSteps(frameworks){
+    const identity = process.env.KUTE_MAC_IDENTITY;
+    const base = identity ? ["--force", "--timestamp", "--options", "runtime", "--sign", identity] : ["--force", "--sign", "-"];
+    const withEntitlements = (/** @type {string} */ file) => (identity ? ["--entitlements", file] : []);
+    const libraries = path.join(frameworks, frameworkName, "Libraries");
+    return [
+        ...fs.readdirSync(libraries).filter(file => file.endsWith(".dylib")).map(file => [...base, path.join(libraries, file)]),
+        [...base, path.join(frameworks, frameworkName)],
+        ...helpers.map(helper => [
+            ...base,
+            ...(helper.jit ? withEntitlements(jitEntitlements) : []),
+            path.join(frameworks, `${appName} Helper${helper.suffix}.app`),
+        ]),
+        [...base, ...withEntitlements(appEntitlements), appPath],
+    ];
+}
+
+/**
+ * @return {string[][]}
+ */
+function rcodesignSteps(){
+    const p12 = process.env.KUTE_MAC_P12;
+    if (!p12) return [["sign", appPath]];
+    const passwordFile = process.env.KUTE_MAC_P12_PASSWORD_FILE;
+    if (!passwordFile) throw new Error("KUTE_MAC_P12 needs KUTE_MAC_P12_PASSWORD_FILE");
+    const timestamp = process.env.KUTE_MAC_TIMESTAMP_URL;
+    const team = process.env.KUTE_MAC_TEAM_ID;
+    const nested = [
+        `Contents/Frameworks/${frameworkName}`,
+        ...helpers.map(helper => `Contents/Frameworks/${appName} Helper${helper.suffix}.app`),
+    ];
+    return [[
+        "sign",
+        "--p12-file", p12,
+        "--p12-password-file", passwordFile,
+        ...(timestamp ? ["--timestamp-url", timestamp] : []),
+        ...(team ? ["--team-name", team] : []),
+        "--code-signature-flags", "runtime",
+        ...nested.flatMap(item => ["--code-signature-flags", `${item}:runtime`]),
+        "--entitlements-xml-file", appEntitlements,
+        ...helpers.filter(helper => helper.jit).flatMap(helper => [
+            "--entitlements-xml-file",
+            `Contents/Frameworks/${appName} Helper${helper.suffix}.app:${jitEntitlements}`,
+        ]),
+        appPath,
+    ]];
+}
+
+/**
+ * @return {string | null}
  */
 function sign(){
-    if (process.env.KUTE_MAC_SIGN === "0") return false;
+    if (process.env.KUTE_MAC_SIGN === "0") return null;
     const onMac = process.platform === "darwin";
     const tool = process.env.KUTE_MAC_CODESIGN ?? (onMac ? "codesign" : "rcodesign");
-    const frameworks = path.join(appPath, "Contents", "Frameworks");
-    const steps = onMac
-        ? [
-            ...fs.readdirSync(path.join(frameworks, frameworkName, "Libraries"))
-                .filter(file => file.endsWith(".dylib"))
-                .map(file => path.join(frameworks, frameworkName, "Libraries", file)),
-            path.join(frameworks, frameworkName),
-            ...helpers.map(helper => path.join(frameworks, `${appName} Helper${helper.suffix}.app`)),
-            appPath,
-        ].map(item => ["--force", "--sign", "-", item])
-        : [["sign", appPath]];
+    const withCertificate = Boolean(onMac ? process.env.KUTE_MAC_IDENTITY : process.env.KUTE_MAC_P12);
+    const steps = onMac ? codesignSteps(path.join(appPath, "Contents", "Frameworks")) : rcodesignSteps();
     for (const args of steps){
         const result = spawnSync(tool, args, { stdio: ["ignore", "ignore", "pipe"], encoding: "utf8" });
         if (result.error && /** @type {NodeJS.ErrnoException} */ (result.error).code === "ENOENT"){
+            if (withCertificate) throw new Error(`${tool} not found`);
             console.warn(`${tool} not found, the app keeps the signatures of its linker. Set KUTE_MAC_CODESIGN to its path.`);
-            return false;
+            return null;
         }
-        if (result.status !== 0) throw new Error(`${tool} ${args.join(" ")} failed: ${result.stderr || result.error}`);
+        if (result.status !== 0) throw new Error(`${tool} failed on ${args.at(-1)}: ${result.stderr || result.error}`);
     }
-    return true;
+    return withCertificate ? "certificate, hardened runtime" : "ad-hoc, whole bundle";
 }
 
 try {
@@ -229,7 +275,7 @@ try {
 
     console.log(`Wrote ${appPath} (${Math.round(sizeOf(appPath) / 1048576)} MB)`);
     console.log(`  framework: ${source}${patched.length ? `, ${patched.length} files from resources/cef-mac` : ""}`);
-    console.log(`  signature: ${signed ? "ad-hoc, whole bundle" : "linker only"}`);
+    console.log(`  signature: ${signed ?? "linker only"}`);
 }
 catch (error){
     console.error("cannot build Kute.app", error);
