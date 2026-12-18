@@ -3,9 +3,11 @@ use cef::{rc::*, *};
 use std::sync::{LazyLock, Mutex, mpsc};
 
 #[cfg(windows)]
-type OsKeyEvent = sys::MSG;
+type OsKeyEvent<'a> = Option<&'a mut sys::MSG>;
 #[cfg(target_os = "linux")]
-type OsKeyEvent = sys::XEvent;
+type OsKeyEvent<'a> = Option<&'a mut sys::XEvent>;
+#[cfg(target_os = "macos")]
+type OsKeyEvent<'a> = *mut u8;
 
 static PENDING_ARGS: Mutex<Option<String>> = Mutex::new(None);
 
@@ -245,7 +247,7 @@ wrap_keyboard_handler! {
             &self,
             browser: Option<&mut Browser>,
             event: Option<&KeyEvent>,
-            _os_event: Option<&mut OsKeyEvent>,
+            _os_event: OsKeyEvent<'_>,
             _is_keyboard_shortcut: Option<&mut ::std::os::raw::c_int>,
         ) -> ::std::os::raw::c_int {
             let (Some(browser), Some(event)) = (browser, event) else { return 0 };
@@ -614,7 +616,7 @@ fn handle_accounts_message(browser: &Browser, message: &str) {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 fn handle_accounts_message(browser: &Browser, message: &str) {
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
     let browser_id = browser.identifier();
@@ -631,7 +633,7 @@ fn handle_accounts_message(browser: &Browser, message: &str) {
     });
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 wrap_task! {
     struct EvaluateTask {
         browser_id: i32,
@@ -873,8 +875,8 @@ pub fn open_documents_subpath(target: &str) {
     };
     #[cfg(windows)]
     std::process::Command::new("explorer.exe").arg(path_to_open).spawn().ok();
-    #[cfg(target_os = "linux")]
-    crate::linux::sys::open(path_to_open);
+    #[cfg(unix)]
+    crate::platform::sys::open(path_to_open);
 }
 
 pub fn open_in_default_browser(url: &str) {
@@ -884,8 +886,8 @@ pub fn open_in_default_browser(url: &str) {
     if !allowed || url.chars().any(|c| c.is_whitespace() || c == '"') {
         return;
     }
-    #[cfg(target_os = "linux")]
-    crate::linux::sys::open(url);
+    #[cfg(unix)]
+    crate::platform::sys::open(url);
     #[cfg(windows)]
     {
         use windows::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
@@ -1102,7 +1104,7 @@ pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str
             };
             #[cfg(windows)]
             bridge::post_json(browser, &answer());
-            #[cfg(target_os = "linux")]
+            #[cfg(unix)]
             {
                 let browser_id = browser.identifier();
                 std::thread::spawn(move || bridge::post_json_later(browser_id, answer()));
@@ -1149,7 +1151,7 @@ pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str
         ["get-present-intervals"] => {
             #[cfg(windows)]
             let hook = config("hardFlip", true);
-            #[cfg(target_os = "linux")]
+            #[cfg(unix)]
             let hook = true;
             let browser_id = browser.identifier();
             std::thread::spawn(move || {
@@ -1186,19 +1188,19 @@ pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str
         ["restart"] => {
             modules::lifecycle::restart();
         }
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         ["update-state"] => {
             modules::updater::send_state(browser);
         }
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         ["update-install"] => {
             modules::updater::install();
         }
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         ["update-restart"] => {
             modules::updater::restart();
         }
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         ["update-page"] => {
             open_in_default_browser(constants::RELEASE_PAGE_URL);
         }
@@ -1226,7 +1228,7 @@ pub fn handle_web_message(browser: &Browser, frame: &Frame, message_string: &str
         ["rpc-update", part1, part2] => {
             modules::discord::update(format!("{} on {}", part1, part2));
         }
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         ["ramp-wheel", direction] => {
             modules::input::ramp_wheel(browser, direction.parse::<i32>().unwrap_or(0) > 0);
         }

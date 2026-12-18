@@ -3,7 +3,7 @@ pub const UPDATE_URL: &str = "https://api.github.com/repos/NullDev/Kute/releases
 pub const RELEASE_PAGE_URL: &str = "https://github.com/NullDev/Kute/releases/latest";
 #[cfg(windows)]
 pub const INSTALLER_ASSET: &str = "kute-setup-x86_64.msi";
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 pub const APPIMAGE_ASSET: &str = "kute-x86_64.AppImage";
 pub const RELEASE_DOWNLOAD_PREFIX: &str = "https://github.com/NullDev/Kute/releases/download/";
 #[cfg(windows)]

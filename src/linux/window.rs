@@ -94,6 +94,7 @@ fn bench_locked() -> bool {
     modules::bench::config().is_some_and(|bench| bench.locked)
 }
 
+#[cfg(target_os = "linux")]
 fn lock_bench_window(handle: u64) -> Option<()> {
     use x11rb::{
         connection::Connection,
@@ -118,6 +119,7 @@ fn lock_bench_window(handle: u64) -> Option<()> {
     pass_input_through(handle)
 }
 
+#[cfg(target_os = "linux")]
 fn pass_input_through(handle: u64) -> Option<()> {
     use x11rb::{connection::Connection, protocol::shape::SK, protocol::xfixes::ConnectionExt as _};
     let window = u32::try_from(handle).ok().filter(|&window| window != 0)?;
@@ -129,6 +131,26 @@ fn pass_input_through(handle: u64) -> Option<()> {
     connection.xfixes_destroy_region(region).ok()?;
     connection.flush().ok()?;
     Some(())
+}
+
+#[cfg(target_os = "macos")]
+fn lock_bench_window(_handle: u64) -> Option<()> {
+    None
+}
+
+#[cfg(target_os = "macos")]
+fn pass_input_through(_handle: u64) -> Option<()> {
+    None
+}
+
+#[cfg(target_os = "linux")]
+fn handle_of(window: &Window) -> u64 {
+    window.window_handle()
+}
+
+#[cfg(target_os = "macos")]
+fn handle_of(window: &Window) -> u64 {
+    window.window_handle() as usize as u64
 }
 
 fn window_icon() -> Option<Image> {
@@ -161,14 +183,14 @@ wrap_window_delegate! {
             }
             let locked = bench_locked();
             if locked {
-                lock_bench_window(window.window_handle());
+                lock_bench_window(handle_of(window));
             }
             window.show();
             if self.state.get().fullscreen {
                 window.set_fullscreen(1);
             }
             if locked {
-                lock_bench_window(window.window_handle());
+                lock_bench_window(handle_of(window));
             } else {
                 self.browser_view.request_focus();
             }
@@ -241,7 +263,7 @@ wrap_window_delegate! {
             }
             self.state.set(state);
             if bench_locked() {
-                pass_input_through_later(window.window_handle());
+                pass_input_through_later(handle_of(window));
             }
         }
 
@@ -254,7 +276,7 @@ wrap_window_delegate! {
         fn on_window_fullscreen_transition(&self, window: Option<&mut Window>, is_completed: ::std::os::raw::c_int) {
             if let (Some(window), 1) = (window, is_completed) {
                 if bench_locked() {
-                    pass_input_through_later(window.window_handle());
+                    pass_input_through_later(handle_of(window));
                 }
                 let mut state = self.state.get();
                 state.fullscreen = window.is_fullscreen() != 0;
@@ -317,14 +339,16 @@ fn window_of(browser: &Browser) -> Option<Window> {
     })
 }
 
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub fn main_window_active() -> bool {
     MAIN_ACTIVE.load(Ordering::Relaxed)
 }
 
 pub fn root_hwnd(browser: &Browser) -> Option<u64> {
-    window_of(browser).map(|window| window.window_handle())
+    window_of(browser).map(|window| handle_of(&window))
 }
 
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub fn device_scale(browser: &Browser) -> f64 {
     window_of(browser)
         .and_then(|window| window.display())

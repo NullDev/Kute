@@ -295,7 +295,7 @@ pub fn restart() {
     let args: Vec<String> = crate::LAUNCH_ARGS.lock().unwrap().clone();
     #[cfg(target_os = "linux")]
     let exe = env::var_os("APPIMAGE").map(std::path::PathBuf::from).ok_or(()).or_else(|_| env::current_exe());
-    #[cfg(windows)]
+    #[cfg(not(target_os = "linux"))]
     let exe = env::current_exe();
     if let Ok(exe) = exe {
         process::Command::new(exe)
@@ -313,8 +313,8 @@ pub fn wait_for_previous_instance() {
     let Some(pid) = env::args().find_map(|arg| arg.strip_prefix(WAIT_PID_ARG).and_then(|pid| pid.parse::<u32>().ok())) else {
         return;
     };
-    #[cfg(target_os = "linux")]
-    crate::linux::instance::wait_for(pid);
+    #[cfg(unix)]
+    crate::platform::instance::wait_for(pid);
     #[cfg(windows)]
     unsafe {
         use windows::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject};
@@ -333,9 +333,9 @@ pub fn is_internal_arg(arg: &str) -> bool {
     arg.starts_with(WAIT_PID_ARG) || arg.starts_with(crate::modules::sites::OPEN_ARG)
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 pub fn register_instance() {
-    crate::linux::instance::register();
+    crate::platform::instance::register();
 }
 
 #[cfg(windows)]

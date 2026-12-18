@@ -3,16 +3,13 @@ use std::{fs, path::PathBuf};
 
 use crate::{modules::files, utils};
 
-// themes embed fonts as base64 data urls
 const MAX_SIZE: usize = 4 * 1024 * 1024;
-// first name a migrated or legacy save gets
 const DEFAULT_FILE: &str = "custom.css";
 
 pub fn css_dir() -> PathBuf {
     utils::settings_dir().join("css")
 }
 
-// single file before the css manager
 fn legacy_path() -> PathBuf {
     utils::settings_dir().join("custom.css")
 }
@@ -21,7 +18,6 @@ fn state_path() -> PathBuf {
     css_dir().join("active.json")
 }
 
-// check the extension, byte slicing panics on names like "a🦀"
 fn valid_file(name: &str) -> bool {
     let path = std::path::Path::new(name);
     files::safe_name(name)
@@ -50,15 +46,12 @@ fn write_state(active: Option<&str>, legacy: Option<u64>) -> Result<(), String> 
     utils::atomic_write(&state_path(), &json!({ "active": active, "legacy": legacy }).to_string()).map_err(|e| e.to_string())
 }
 
-// browser process, before cef starts. copied, not moved: an older exe still reads custom.css, and what
-// it saved there after the first copy comes in again as a new file
 pub fn migrate() {
     let Some(modified) = legacy_modified() else { return };
     let state = read_state();
     let taken = state.as_ref().map(|state| state["legacy"].as_u64());
     let name = match taken {
         None => DEFAULT_FILE.to_string(),
-        // a state from before this check, its copy is the current one
         Some(None) => {
             write_state(active().as_deref(), Some(modified)).ok();
             return;
@@ -81,7 +74,6 @@ pub fn active() -> Option<String> {
     path_for(&name)?.is_file().then_some(name)
 }
 
-// empty name = none
 pub fn set_active(name: &str) -> Result<(), String> {
     if !name.is_empty() && !path_for(name).is_some_and(|path| path.is_file()) {
         return Err(format!("{name} does not exist"));
@@ -119,7 +111,6 @@ pub fn write_file(name: &str, content: &str) -> Result<(), String> {
     utils::atomic_write(&path, &content).map_err(|e| e.to_string())
 }
 
-// "theme.css" -> "theme (2).css" while taken
 pub fn free_name(name: &str) -> String {
     if !path_for(name).is_some_and(|path| path.exists()) {
         return name.to_string();
@@ -134,8 +125,7 @@ pub fn free_name(name: &str) -> String {
 pub fn rename(from: &str, to: &str) -> Result<(), String> {
     let source = path_for(from).ok_or("Unknown CSS file")?;
     let target = path_for(to).ok_or("CSS file names end in .css and cannot contain \\ / : * ? \" < > |")?;
-    // a case-only rename is the same file on windows, two files on linux
-    if target.exists() && !(cfg!(windows) && from.eq_ignore_ascii_case(to)) {
+    if target.exists() && !(cfg!(any(windows, target_os = "macos")) && from.eq_ignore_ascii_case(to)) {
         return Err(format!("{to} already exists"));
     }
     let was_active = active().as_deref() == Some(from);
@@ -150,12 +140,10 @@ pub fn delete(name: &str) -> Result<(), String> {
     if was_active { set_active("") } else { Ok(()) }
 }
 
-// the active file, what pages get
 pub fn read() -> String {
     active().and_then(|name| read_file(&name)).unwrap_or_default()
 }
 
-// bundles before the css manager edit one file: the active one, or a new custom.css that becomes active
 pub fn write(content: &str) -> Result<(), String> {
     match active() {
         Some(name) => write_file(&name, content),
@@ -167,7 +155,6 @@ pub fn write(content: &str) -> Result<(), String> {
     }
 }
 
-// renderer only
 pub fn enabled_on_disk() -> bool {
     utils::config_on_disk("customCss", true)
 }

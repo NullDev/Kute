@@ -532,7 +532,7 @@ fn new_bisect(history: &History) -> Option<Bisect> {
     })
 }
 
-#[cfg_attr(target_os = "linux", allow(dead_code))]
+#[cfg_attr(unix, allow(dead_code))]
 #[derive(PartialEq)]
 enum Choice {
     Normal,
@@ -546,7 +546,7 @@ fn shift_held() -> bool {
     unsafe { GetAsyncKeyState(VK_SHIFT.0 as i32) as u16 & 0x8000 != 0 }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 fn shift_held() -> bool {
     false
 }
@@ -615,7 +615,7 @@ fn ask(can_find: bool) -> Option<Choice> {
     .flatten()
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 fn ask(_can_find: bool) -> Option<Choice> {
     None
 }
@@ -762,7 +762,7 @@ fn check_survival() {
         Kind::Startup => restart_later(None),
         #[cfg(windows)]
         Kind::Play => crate::bridge::post_json_to_main_later(json!({ "recovery": page_info() }).to_string()),
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         Kind::Play => {}
     }
 }
