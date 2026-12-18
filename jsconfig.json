@@ -19,6 +19,7 @@
         "portable.js",
         "macapp.js",
         "scripts/kutediag.mjs",
-        "scripts/mac-smoke.mjs"
+        "scripts/mac-smoke.mjs",
+        "scripts/mac-update-test.mjs"
     ]
 }
