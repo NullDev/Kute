@@ -1,0 +1,147 @@
+name: windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      sign:
+        description: Sign with the certificate (the signing runner has to be started)
+        type: boolean
+        default: true
+  push:
+    branches:
+      - run-windows
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build
+    runs-on: windows-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          lfs: false
+
+      - name: Fetch the Windows CEF
+        shell: pwsh
+        run: |
+          git lfs install --local
+          git lfs pull --include "resources/cef/**"
+          if ((Get-Item resources/cef/libcef.dll).Length -lt 100MB) {
+            throw "resources/cef/libcef.dll is still an LFS pointer"
+          }
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install Ninja
+        run: choco install ninja --no-progress -y
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build
+        run: bun run build:auto-update
+
+      - name: Upload unsigned payload
+        if: inputs.sign
+        uses: actions/upload-artifact@v7
+        with:
+          name: kute-unsigned-payload-${{ github.sha }}
+          path: |
+            target/release/kute.exe
+            target/release/kute.pdb
+            target/release/dist
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Install WiX 6
+        if: ${{ !inputs.sign }}
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 6.0.2
+          Add-Content $env:GITHUB_PATH "$env:USERPROFILE\.dotnet\tools"
+          & "$env:USERPROFILE\.dotnet\tools\wix.exe" extension add -g WixToolset.Util.wixext/6.0.2
+
+      - name: Build unsigned installer
+        if: ${{ !inputs.sign }}
+        run: bun run installer
+
+      - name: Build unsigned portable zip
+        if: ${{ !inputs.sign }}
+        run: bun portable.js
+
+      - name: Upload unsigned installer artifact
+        if: ${{ !inputs.sign }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: kute-setup-x86_64-msi-unsigned-${{ github.sha }}
+          path: target/kute-setup-x86_64.msi
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload unsigned portable artifact
+        if: ${{ !inputs.sign }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: kute-x86_64-portable-zip-unsigned-${{ github.sha }}
+          path: target/kute-x86_64-portable.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  package:
+    name: Sign and package
+    needs: build
+    if: inputs.sign
+    runs-on: [self-hosted, windows, kute-signing]
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download unsigned payload
+        uses: actions/download-artifact@v8
+        with:
+          name: kute-unsigned-payload-${{ github.sha }}
+          path: target/release
+
+      - name: Sign the payload
+        run: bun sign.js payload
+
+      - name: Build installer
+        run: bun run installer
+
+      - name: Sign the installer
+        run: bun sign.js installer
+
+      - name: Build portable zip
+        run: bun portable.js
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: kute-setup-x86_64-msi-${{ github.sha }}
+          path: target/kute-setup-x86_64.msi
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload portable artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: kute-x86_64-portable-zip-${{ github.sha }}
+          path: target/kute-x86_64-portable.zip
+          if-no-files-found: error
+          retention-days: 7

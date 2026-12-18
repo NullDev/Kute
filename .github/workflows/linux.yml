@@ -1,0 +1,62 @@
+name: linux
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - run-linux
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build the AppImage
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          lfs: false
+
+      - name: Fetch the Linux CEF
+        run: |
+          git lfs install --local
+          git lfs pull --include "resources/cef-linux/**"
+          test "$(stat -c %s resources/cef-linux/libcef.so)" -gt 100000000
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install build tools
+        timeout-minutes: 5
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          if ! command -v ninja >/dev/null || ! command -v cmake >/dev/null; then
+            sudo apt-get update && sudo apt-get install -y ninja-build cmake
+          fi
+          cmake --version
+          ninja --version
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build AppImage
+        run: bun run package:linux
+
+      - name: Upload AppImage artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: kute-x86_64-appimage-${{ github.sha }}
+          path: target/kute-x86_64.AppImage
+          if-no-files-found: error
+          retention-days: 7
