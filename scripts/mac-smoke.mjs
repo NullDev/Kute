@@ -10,6 +10,8 @@ const port = Number(process.env.KUTE_DEBUG_PORT ?? 13222);
 const seconds = Number(process.env.KUTE_SMOKE_SECONDS ?? 40);
 const url = process.env.KUTE_SMOKE_URL ?? "https://krunker.io/";
 const extraArgs = (process.env.KUTE_SMOKE_ARGS ?? "").split(" ").filter(Boolean);
+const userFlags = process.env.KUTE_SMOKE_USER_FLAGS ?? "";
+const localAddress = /"((?:10|192\.168|172\.(?:1[6-9]|2\d|3[01])|169\.254|22[4-9]|23\d)\.[\d.]+(?::\d+)?|\[f[ef][0-9a-f]{2}:[0-9a-z:%.]*\](?::\d+)?)"/gi;
 const settingsDir = path.join(os.homedir(), "Library", "Application Support", "Kute");
 const crashDir = path.join(os.homedir(), "Library", "Logs", "DiagnosticReports");
 const binary = path.join(app, "Contents", "MacOS", "Kute");
@@ -134,6 +136,41 @@ function crashReports(since){
 }
 
 /**
+ * @param {string} file
+ * @return {{ events: number, local: { type: string, address: string, count: number }[] } | null}
+ */
+function localTargets(file){
+    if (!fs.existsSync(file)) return null;
+    const text = fs.readFileSync(file, "utf8");
+    /** @type {Record<string, number>} */
+    let typeIds = {};
+    try {
+        typeIds = JSON.parse(`${text.slice(0, text.indexOf(',\n"events"'))}}`).constants.logEventTypes;
+    }
+    catch {
+        typeIds = {};
+    }
+    const typeNames = new Map(Object.entries(typeIds).map(([name, id]) => [id, name]));
+    /** @type {Map<string, { type: string, address: string, count: number }>} */
+    const found = new Map();
+    let events = 0;
+    for (const line of text.split("\n")){
+        if (!line.includes('"source"')) continue;
+        events += 1;
+        const matches = [...line.matchAll(localAddress)];
+        if (!matches.length) continue;
+        const type = typeNames.get(Number(/"type":(\d+)\}\]?,?$/.exec(line.trim())?.[1])) ?? "?";
+        for (const match of matches){
+            const key = `${type} ${match[1]}`;
+            const entry = found.get(key) ?? { type, address: match[1], count: 0 };
+            entry.count += 1;
+            found.set(key, entry);
+        }
+    }
+    return { events, local: [...found.values()].sort((a, b) => b.count - a.count).slice(0, 80) };
+}
+
+/**
  * @param {string} text
  * @param {RegExp} pattern
  * @return {string[]}
@@ -150,6 +187,15 @@ if (!fs.existsSync(binary)){
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 if (process.env.KUTE_SMOKE_FRESH === "1") fs.rmSync(settingsDir, { recursive: true, force: true });
+if (userFlags){
+    if (process.env.KUTE_SMOKE_FRESH !== "1"){
+        console.error("KUTE_SMOKE_USER_FLAGS replaces user_flags.json, so it needs KUTE_SMOKE_FRESH=1");
+        process.exit(1);
+    }
+    JSON.parse(userFlags);
+    fs.mkdirSync(settingsDir, { recursive: true });
+    fs.writeFileSync(path.join(settingsDir, "user_flags.json"), userFlags);
+}
 
 const system = {
     os: run("sw_vers", ["-productVersion"]).text,
@@ -160,6 +206,8 @@ const system = {
 };
 console.log(`${label}: ${app} on macOS ${system.os} ${system.arch}, ${system.cpu}, ${system.model}`);
 if (extraArgs.length) check("extra arguments", null, extraArgs.join(" "));
+if (userFlags) check("user_flags.json", null, userFlags);
+check("name servers", null, [...new Set(linesWith(run("scutil", ["--dns"]).text, /nameserver\[/).map(line => line.split(":").slice(1).join(":").trim()))].join(", "));
 run("screencapture", ["-x", path.join(out, "desktop-before.png")]);
 
 const signature = run("codesign", ["--verify", "--deep", "--strict", "--verbose=2", app]);
@@ -170,7 +218,8 @@ check("libraries the main executable links", null, linked.text.split("\n").slice
 const started = Date.now();
 const logPath = path.join(out, "host.log");
 const logFile = fs.openSync(logPath, "w");
-const child = spawn(binary, [`--kute-open=${url}`, "--remote-allow-origins=*", ...extraArgs], {
+const netLogPath = path.join(out, "netlog.json");
+const child = spawn(binary, [`--kute-open=${url}`, "--remote-allow-origins=*", `--log-net-log=${netLogPath}`, ...extraArgs], {
     env: { ...process.env, KUTE_DEBUG_PORT: String(port), KUTE_API_URL: "http://127.0.0.1:3030/api" },
     stdio: ["ignore", logFile, logFile],
 });
@@ -239,7 +288,7 @@ fs.writeFileSync(path.join(out, "processes.txt"), `${running.join("\n")}\n`);
 const early = exitOf();
 check("main process is still running", !early, early ? `gone after ${early.afterMs} ms, code ${early.code}, signal ${early.signal}` : `${running.length} processes`);
 const gpuProcess = running.find(line => line.includes("--type=gpu-process"));
-const gpuFlags = (gpuProcess ?? "").split(" ").filter(part => /^--(use-gl|use-angle|enable-unsafe-swiftshader)/.test(part));
+const gpuFlags = (gpuProcess ?? "").split(" ").filter(part => /^--(use-gl|use-angle|enable-unsafe-swiftshader|disable-skia-graphite|disable-software-rasterizer)/.test(part));
 check("GPU process is running", Boolean(gpuProcess), gpuProcess ? `${/Kute Helper[^/]*\.app/.exec(gpuProcess)?.[0]} ${gpuFlags.join(" ")}` : "");
 check("renderer process is running", running.some(line => line.includes("--type=renderer")), `${running.filter(line => line.includes("--type=renderer")).length}`);
 
@@ -264,12 +313,21 @@ check("V8 flags it does not know", null, unknownFlags.length ? [...new Set(unkno
 check("V8 dropped no flag after an unknown one", ignoredFlags.length === 0, [...new Set(ignoredFlags)].join(" | "));
 check("message loop ended in the log", null, /main: message loop ended/.test(log) ? "yes" : "no");
 
+const network = localTargets(netLogPath);
+fs.rmSync(netLogPath, { force: true });
+if (network) fs.writeFileSync(path.join(out, "netlog-local.json"), `${JSON.stringify(network, null, 4)}\n`);
+check("local network addresses in Chromium's network log", null, network ? `${network.events} events, ${network.local.length ? network.local.slice(0, 12).map(entry => `${entry.type} ${entry.address} x${entry.count}`).join(", ") : "none"}` : "no log written");
+const systemLog = run("log", ["show", "--last", `${Math.ceil((Date.now() - started) / 1000) + 5}s`, "--style", "compact", "--predicate", 'eventMessage CONTAINS[c] "local network" OR eventMessage CONTAINS[c] "LocalNetwork"']);
+const systemLines = systemLog.text.split("\n").filter(line => /local ?network/i.test(line));
+fs.writeFileSync(path.join(out, "local-network-log.txt"), `${systemLines.join("\n")}\n`);
+check("macOS log lines about the local network", null, `${systemLines.length}${systemLines.length ? `, first: ${systemLines[0].slice(0, 260)}` : ""}`);
+
 const crashes = crashReports(started);
 for (const name of crashes) fs.copyFileSync(path.join(crashDir, name), path.join(out, name));
 check("no crash report written", crashes.length === 0, crashes.join(", "));
 
 const failed = checks.filter(entry => entry.state === "FAIL");
-const report = { label, app, system, seconds, version, targets, page, gpu, processes: running, exit: exitOf(), crashes, checks };
+const report = { label, app, system, seconds, version, targets, page, gpu, network, processes: running, exit: exitOf(), crashes, checks };
 fs.writeFileSync(path.join(out, "report.json"), `${JSON.stringify(report, null, 4)}\n`);
 fs.writeFileSync(path.join(out, "report.md"), [
     `### ${label}: ${failed.length ? `${failed.length} of ${checks.length} checks FAILED` : `all ${checks.length} checks passed`}`,
