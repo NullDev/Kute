@@ -21,6 +21,7 @@ const installedBinary = path.join(installed, "Contents", "MacOS", "Kute");
 const stageDir = path.join(installDir, ".kute-update.noindex");
 const mountDir = path.join(settingsDir, "update", "mount");
 const gamePage = "https://krunker.io/";
+const startedAt = Date.now();
 
 /** @type {{ name: string, state: "ok" | "FAIL" | "info", detail: string }[]} */
 const checks = [];
@@ -249,14 +250,43 @@ function mainProcesses(){
 }
 
 /**
+ * @param {string} label
  * @return {string}
  */
-function signatureNow(){
+function signatureNow(label){
     const lastLine = (/** @type {string} */ text) => text.split("\n").slice(-1)[0];
     const pid = mainProcesses()[0]?.pid;
     const onDisk = run("codesign", ["--verify", "--deep", "--strict", installed]);
-    const running = pid ? run("codesign", ["--verify", "--verbose=2", `+${pid}`]) : { status: null, text: "no process" };
+    const running = pid ? run("codesign", ["--verify", "--verbose=4", `+${pid}`]) : { status: null, text: "no process" };
+    const details = pid ? run("codesign", ["-d", "--verbose=4", `+${pid}`]) : { status: null, text: "" };
+    const kernel = pid ? run("sudo", ["-n", "launchctl", "procinfo", String(pid)]) : { status: null, text: "" };
+    fs.writeFileSync(path.join(out, `${label}-signature.txt`), [
+        `pid ${pid ?? "none"}, ${Math.round((Date.now() - startedAt) / 1000)} s into the test`,
+        "codesign --verify --deep --strict (on disk):",
+        onDisk.text || "valid",
+        "codesign --verify +pid:",
+        running.text,
+        "codesign -d +pid:",
+        details.text,
+        "launchctl procinfo:",
+        kernel.text.split("\n").filter(line => /code sign|csflags|cs_|platform|validat|team|entitle/i.test(line)).join("\n") || kernel.text.slice(0, 2000),
+        "",
+    ].join("\n"));
     return `on disk ${onDisk.status === 0 ? "valid" : lastLine(onDisk.text)}, running ${running.status === 0 ? "valid" : lastLine(running.text)}`;
+}
+
+/**
+ * @param {string} name
+ * @param {number} pid
+ * @return {Promise<string>}
+ */
+async function stuck(name, pid){
+    run("screencapture", ["-x", path.join(out, `${name}-stuck.png`)]);
+    fs.writeFileSync(path.join(out, `${name}-stuck-targets.json`), `${JSON.stringify(await getJson("/json/list"), null, 4)}\n`);
+    const file = path.join(out, `${name}-stuck-sample.txt`);
+    let sampled = run("sample", [String(pid), "2", "-file", file]);
+    if (!fs.existsSync(file)) sampled = run("sudo", ["-n", "sample", String(pid), "2", "-file", file]);
+    return fs.existsSync(file) ? "screenshot, page list and a sample of the process saved" : `screenshot and page list saved, no sample: ${sampled.text.split("\n").slice(-1)[0]}`;
 }
 
 /**
@@ -349,8 +379,9 @@ async function refused(name){
         await stopAll();
         return;
     }
+    check(`${name}: macOS on the test app's signature right after its start`, null, signatureNow(`${name}-start`));
     const offer = await waitForStage(["offer"], 90);
-    check(`${name}: macOS on the installed test app's signature`, null, signatureNow());
+    check(`${name}: macOS on the test app's signature at the offer`, null, signatureNow(`${name}-offer`));
     if (!check(`${name}: update is offered and installable`, offer?.install === true, JSON.stringify(offer))){
         await stopAll();
         return;
@@ -374,8 +405,9 @@ async function staged(name){
         await stopAll();
         return false;
     }
+    check(`${name}: macOS on the test app's signature right after its start`, null, signatureNow(`${name}-start`));
     const offer = await waitForStage(["offer"], 90);
-    check(`${name}: macOS on the installed test app's signature`, null, signatureNow());
+    check(`${name}: macOS on the test app's signature at the offer`, null, signatureNow(`${name}-offer`));
     if (!check(`${name}: update is offered and installable`, offer?.install === true, JSON.stringify(offer))){
         await stopAll();
         return false;
@@ -463,6 +495,9 @@ if (await staged("restart")){
     let after = /** @type {{ pid: number, command: string }[]} */ ([]);
     for (let waited = 0; waited < 60; waited++){
         await sleep(1000);
+        if (waited === 10 && mainProcesses().some(entry => before.includes(entry.pid))){
+            check("restart: still open 10 s after the restart was asked for", null, await stuck("restart", before[0]));
+        }
         after = mainProcesses().filter(entry => !before.includes(entry.pid));
         if (after.length && !mainProcesses().some(entry => before.includes(entry.pid)) && (await getJson("/json/version"))) break;
     }
@@ -477,6 +512,7 @@ if (await staged("killed")){
     check("killed: the staged copy survives a killed app", fs.existsSync(path.join(stageDir, "ready")) && installedIs() === "test", installedIs());
     const answered = await start("killed");
     check("killed: the next start installs it and comes up", answered, "");
+    check("killed: macOS on the updated app's signature while it runs", null, signatureNow("killed-updated"));
     swapped("killed");
     check("killed: new app closes", null, (await closeApp()) ? "by itself" : "killed");
 }
@@ -484,6 +520,14 @@ if (await staged("killed")){
 await stopAll();
 server.close();
 fs.rmSync(work, { recursive: true, force: true });
+
+const systemLog = run("log", [
+    "show", "--last", `${Math.ceil((Date.now() - startedAt) / 1000) + 5}s`, "--style", "compact", "--predicate",
+    '(process == "kernel" AND (eventMessage CONTAINS "CODE SIGNING" OR eventMessage CONTAINS "AMFI" OR eventMessage CONTAINS "cs_invalid")) OR process == "amfid"',
+]);
+const signingLines = systemLog.text.split("\n").filter(line => /kute/i.test(line));
+fs.writeFileSync(path.join(out, "codesigning-log.txt"), `${signingLines.slice(0, 2000).join("\n")}\n`);
+check("macOS log lines about Kute's code signature", null, `${signingLines.length}${signingLines.length ? `, first: ${signingLines[0].slice(0, 300)}` : ""}`);
 
 const failed = checks.filter(entry => entry.state === "FAIL");
 fs.writeFileSync(path.join(out, "report.json"), `${JSON.stringify({ label: "update", hashes, team, checks }, null, 4)}\n`);
