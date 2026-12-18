@@ -1,0 +1,114 @@
+name: mac
+
+on:
+  workflow_dispatch:
+    inputs:
+      framework:
+        description: Which CEF framework Kute gets started with
+        type: choice
+        default: both
+        options:
+          - both
+          - official
+          - ours
+  push:
+    branches:
+      - run-mac
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Build and start on a Mac
+    runs-on: macos-latest
+    timeout-minutes: 75
+    env:
+      FRAMEWORK: ${{ inputs.framework || 'both' }}
+      KUTE_SMOKE_FRESH: 1
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          lfs: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Describe the runner
+        run: |
+          mkdir -p target/mac/smoke
+          { sw_vers; uname -m; sysctl -n machdep.cpu.brand_string hw.model hw.ncpu hw.memsize; system_profiler SPDisplaysDataType; xcodebuild -version; } 2>&1 | tee target/mac/smoke/runner.txt
+
+      - name: Install Ninja
+        run: command -v ninja || brew install ninja
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build
+        id: build
+        run: |
+          bun run esbuild
+          cargo build -p kute --release --target aarch64-apple-darwin --features editor-ignore,verbose-logs
+
+      - name: Start with the official framework
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && env.FRAMEWORK != 'ours' }}
+        run: |
+          KUTE_MAC_STOCK=1 bun macapp.js
+          bun scripts/mac-smoke.mjs official
+
+      - name: Fetch our framework
+        id: fetch
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && env.FRAMEWORK != 'official' }}
+        run: |
+          git lfs install --local
+          git lfs pull --include "resources/cef-mac/**"
+
+      - name: Start with our framework
+        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
+        run: |
+          bun macapp.js
+          bun scripts/mac-smoke.mjs ours
+
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: |
+          for report in target/mac/smoke/*/report.md; do
+            [ -f "$report" ] && cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          done
+          true
+
+      - name: Pack the app
+        id: pack
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: ditto -c -k --keepParent target/mac/Kute.app target/mac/Kute-macos-arm64.zip
+
+      - name: Upload the reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: kute-mac-smoke-${{ github.sha }}
+          path: target/mac/smoke
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload the app
+        if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: kute-macos-arm64-${{ github.sha }}
+          path: target/mac/Kute-macos-arm64.zip
+          if-no-files-found: error
+          retention-days: 14
