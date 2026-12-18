@@ -82,6 +82,12 @@ jobs:
           bun macapp.js
           bun scripts/mac-smoke.mjs ours
 
+      - name: Start with our framework and software WebGL
+        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
+        env:
+          KUTE_SMOKE_ARGS: --enable-unsafe-swiftshader
+        run: bun scripts/mac-smoke.mjs ours-software-webgl
+
       - name: Summary
         if: ${{ !cancelled() }}
         run: |
