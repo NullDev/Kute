@@ -4,11 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#020707" />
-    <meta name="description" content="Kute is a Krunker client for Windows and Linux: bundled and patched Chromium, uncapped FPS with an exact limiter, raw input, Auto-Detect, matchmaker, OBS capture and more." />
+    <meta name="description" content="Kute is a Krunker client for Windows, Linux and macOS: bundled and patched Chromium, uncapped FPS with an exact limiter, raw input, Auto-Detect, matchmaker, OBS capture and more." />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://kute.lol/" />
     <meta property="og:title" content="Kute - Krunker client" />
-    <meta property="og:description" content="Krunker client for Windows and Linux. Uncapped FPS, raw input, Auto-Detect, matchmaker, OBS capture and more." />
+    <meta property="og:description" content="Krunker client for Windows, Linux and macOS. Uncapped FPS, raw input, Auto-Detect, matchmaker, OBS capture and more." />
     <meta property="og:image" content="https://kute.lol/assets/kute-icon-512.png" />
     <meta name="twitter:card" content="summary" />
     <title>Kute - Krunker client</title>
@@ -70,7 +70,7 @@
         <a href="#features">Features</a>
         <a href="#about">About</a>
       </nav>
-      <a class="top-cta" href="https://github.com/NullDev/Kute/releases/latest/download/kute-setup-x86_64.msi" target="_blank" rel="noreferrer">
+      <a class="top-cta" href="#download-buttons">
         <span>DOWNLOAD</span>
         <span aria-hidden="true">↓</span>
       </a>
@@ -85,24 +85,34 @@
             <span class="outline">CLIENT.</span>
           </h1>
           <p class="hero-tagline reveal">A high-performance Krunker client with enhanced features</p>
-          <div class="launch-panel reveal">
+          <div class="launch-panel reveal" id="download-buttons">
             <a class="launch-action launch-primary" href="https://github.com/NullDev/Kute/releases/latest/download/kute-setup-x86_64.msi" target="_blank" rel="noreferrer">
               <span class="launch-index">01 / WINDOWS</span>
-              <b>Download <em>(Windows)</em></b>
+              <b>Download <em>for Windows</em></b>
+              <span class="launch-icon" aria-hidden="true">↓</span>
+            </a>
+            <a class="launch-action" href="https://github.com/NullDev/Kute/releases/latest/download/kute-x86_64-portable.zip" target="_blank" rel="noreferrer">
+              <span class="launch-index">02 / WINDOWS PORTABLE</span>
+              <b>Download <em>for Windows (Portable)</em></b>
               <span class="launch-icon" aria-hidden="true">↓</span>
             </a>
             <a class="launch-action" href="https://github.com/NullDev/Kute/releases/latest/download/kute-x86_64.AppImage" target="_blank" rel="noreferrer">
-              <span class="launch-index">02 / LINUX</span>
-              <b>Download <em>(Linux)</em></b>
+              <span class="launch-index">03 / LINUX</span>
+              <b>Download <em>for Linux</em></b>
+              <span class="launch-icon" aria-hidden="true">↓</span>
+            </a>
+            <a class="launch-action" href="https://github.com/NullDev/Kute/releases/latest/download/kute-silicon-macos.dmg" target="_blank" rel="noreferrer">
+              <span class="launch-index">04 / MACOS (APPLE SILICON)</span>
+              <b>Download <em>for macOS</em></b>
               <span class="launch-icon" aria-hidden="true">↓</span>
             </a>
             <a class="launch-action" href="https://discord.com/invite/MUJbP3fXrS" target="_blank" rel="noreferrer">
-              <span class="launch-index">03 / COMMUNITY</span>
+              <span class="launch-index">05 / COMMUNITY</span>
               <b>Discord</b>
               <span class="launch-icon" aria-hidden="true">↗</span>
             </a>
             <a class="launch-action" href="https://github.com/NullDev/Kute" target="_blank" rel="noreferrer">
-              <span class="launch-index">04 / GITHUB</span>
+              <span class="launch-index">06 / GITHUB</span>
               <b>Source Code</b>
               <span class="launch-icon" aria-hidden="true">↗</span>
             </a>
@@ -257,6 +267,10 @@
           <details class="faq-item reveal">
             <summary>Does it run on Linux?</summary>
             <p>Yes, as an <a href="https://github.com/NullDev/Kute/releases/latest/download/kute-x86_64.AppImage" target="_blank" rel="noreferrer">AppImage</a> for 64-bit Linux (glibc 2.35 or newer: Ubuntu 22.04, Debian 12, Fedora 36 and later, Arch). Make it executable and start it, it updates itself and keeps its settings in <b>~/.config/kute</b>. It runs through X11 (XWayland in a Wayland session) by default, which is much faster than native Wayland for now. Linux applies your desktop's mouse acceleration to the game: for raw input set your mouse to the <b>Flat</b> profile at speed <b>0</b>. Not on Linux: the OBS plugin (OBS's PipeWire capture records the game), the swapchain hook, the NVIDIA profile and the graphics backend choice.</p>
+          </details>
+          <details class="faq-item reveal">
+            <summary>Does it run on a Mac?</summary>
+            <p>Yes, as a <a href="https://github.com/NullDev/Kute/releases/latest/download/kute-silicon-macos.dmg" target="_blank" rel="noreferrer">disk image</a> for Macs with Apple Silicon (M1 or newer) on macOS 13 or later. Open it and drag Kute into <b>Applications</b>, it updates itself and keeps its settings in <b>~/Library/Application Support/Kute</b>. Intel Macs are not supported. Not on the Mac: Auto-Detect, the Spotify overlay, the OBS plugin, the swapchain hook, the NVIDIA profile and the graphics backend choice.</p>
           </details>
           <details class="faq-item reveal">
             <summary>My FPS is lower, but the client is smoother</summary>
@@ -454,7 +468,8 @@
         </a>
         <a class="cta-alt" href="https://github.com/NullDev/Kute/releases/latest/download/kute-x86_64-portable.zip" target="_blank" rel="noreferrer">or get the portable zip ↓</a>
         <a class="cta-alt" href="https://github.com/NullDev/Kute/releases/latest/download/kute-x86_64.AppImage" target="_blank" rel="noreferrer">or the Linux AppImage ↓</a>
-        <div class="cta-meta"><span>WINDOWS 10 / 11</span><span>LINUX</span><span>64-BIT</span><span>UPDATES ITSELF</span></div>
+        <a class="cta-alt" href="https://github.com/NullDev/Kute/releases/latest/download/kute-silicon-macos.dmg" target="_blank" rel="noreferrer">or the macOS disk image ↓</a>
+        <div class="cta-meta"><span>WINDOWS 10 / 11</span><span>LINUX</span><span>MACOS (APPLE SILICON)</span><span>64-BIT</span><span>UPDATES ITSELF</span></div>
       </section>
     </main>
 

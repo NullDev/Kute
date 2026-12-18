@@ -326,6 +326,11 @@ code {
   margin-top: 2.4rem;
   border: 1px solid var(--line-strong);
   background: var(--line-strong);
+  scroll-margin-top: 24vh;
+}
+
+.launch-panel:target {
+  animation: launch-flash 1400ms ease-out 1;
 }
 
 .launch-action {
@@ -1792,6 +1797,11 @@ footer p a:hover {
 .reveal.is-visible {
   opacity: 1;
   transform: translateY(0);
+}
+
+@keyframes launch-flash {
+  0%, 35% { box-shadow: 0 0 0 2px var(--cyan), 0 0 48px rgba(0, 243, 239, 0.45); }
+  100% { box-shadow: 0 0 0 2px transparent, 0 0 48px transparent; }
 }
 
 @keyframes blink {
