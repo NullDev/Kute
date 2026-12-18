@@ -272,7 +272,7 @@ function mainProcesses(){
 
 /**
  * @param {string} label
- * @return {string}
+ * @return {{ ok: boolean, detail: string }}
  */
 function signatureNow(label){
     const lastLine = (/** @type {string} */ text) => text.split("\n").slice(-1)[0];
@@ -293,7 +293,11 @@ function signatureNow(label){
         kernel.text.split("\n").filter(line => /code sign|csflags|cs_|platform|validat|team|entitle/i.test(line)).join("\n") || kernel.text.slice(0, 2000),
         "",
     ].join("\n"));
-    return `on disk ${onDisk.status === 0 ? "valid" : lastLine(onDisk.text)}, running ${running.status === 0 ? "valid" : lastLine(running.text)}`;
+    const dynamic = /dynamically valid/.test(running.text);
+    return {
+        ok: onDisk.status === 0 && dynamic,
+        detail: `on disk ${onDisk.status === 0 ? "valid" : lastLine(onDisk.text)}, running ${dynamic ? "valid" : lastLine(running.text)}`,
+    };
 }
 
 /**
@@ -404,9 +408,9 @@ async function refused(name){
         await stopAll();
         return;
     }
-    check(`${name}: macOS on the test app's signature right after its start`, null, signatureNow(`${name}-start`));
     const offer = await waitForStage(["offer"], 90);
-    check(`${name}: macOS on the test app's signature at the offer`, null, signatureNow(`${name}-offer`));
+    const signature = signatureNow(name);
+    check(`${name}: macOS accepts the running test app's signature`, signature.ok, signature.detail);
     if (!check(`${name}: update is offered and installable`, offer?.install === true, JSON.stringify(offer))){
         await stopAll();
         return;
@@ -430,9 +434,9 @@ async function staged(name){
         await stopAll();
         return false;
     }
-    check(`${name}: macOS on the test app's signature right after its start`, null, signatureNow(`${name}-start`));
     const offer = await waitForStage(["offer"], 90);
-    check(`${name}: macOS on the test app's signature at the offer`, null, signatureNow(`${name}-offer`));
+    const signature = signatureNow(name);
+    check(`${name}: macOS accepts the running test app's signature`, signature.ok, signature.detail);
     if (!check(`${name}: update is offered and installable`, offer?.install === true, JSON.stringify(offer))){
         await stopAll();
         return false;
@@ -507,7 +511,8 @@ async function restarted(){
     await sleep(15000);
     const renderers = run("ps", ["-axo", "command="]).text.split("\n").filter(line => line.includes(work) && line.includes("--type=renderer")).length;
     check("restart: the new app is still up with a renderer after 15 s", mainProcesses().length > 0 && renderers > 0, `${renderers} renderer processes`);
-    check("restart: macOS on the restarted app's signature while it runs", null, signatureNow("restart-updated"));
+    const updated = signatureNow("restart-updated");
+    check("restart: macOS accepts the restarted app's signature while it runs", updated.ok, updated.detail);
     await stopAll();
 }
 
@@ -570,7 +575,8 @@ if (await staged("killed")){
     check("killed: the staged copy survives a killed app", fs.existsSync(path.join(stageDir, "ready")) && installedIs() === "test", installedIs());
     const answered = await start("killed");
     check("killed: the next start installs it and comes up", answered, "");
-    check("killed: macOS on the updated app's signature while it runs", null, signatureNow("killed-updated"));
+    const updated = signatureNow("killed-updated");
+    check("killed: macOS accepts the updated app's signature while it runs", updated.ok, updated.detail);
     swapped("killed");
     check("killed: new app closes", null, (await closeApp()) ? "by itself" : "killed");
 }
