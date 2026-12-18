@@ -86,7 +86,11 @@ pub fn create_frame_timing_mapping() {
         if fd < 0 {
             return;
         }
-        if libc::ftruncate(fd, SHARED_STATS_SIZE as libc::off_t) == 0 {
+        let sized = libc::ftruncate(fd, SHARED_STATS_SIZE as libc::off_t) == 0 || {
+            let mut info: libc::stat = std::mem::zeroed();
+            libc::fstat(fd, &mut info) == 0 && info.st_size >= SHARED_STATS_SIZE as libc::off_t
+        };
+        if sized {
             let view = libc::mmap(
                 std::ptr::null_mut(),
                 SHARED_STATS_SIZE,
