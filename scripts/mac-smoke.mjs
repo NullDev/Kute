@@ -314,6 +314,10 @@ check("desktop screenshot", null, desktop.status === 0 ? "desktop.png" : desktop
 const running = processes();
 fs.writeFileSync(path.join(out, "processes.txt"), `${running.join("\n")}\n`);
 const early = exitOf();
+if (!early && child.pid){
+    const dynamic = run("codesign", ["--verify", "--verbose=2", `+${child.pid}`]);
+    check("macOS on the running app's signature (codesign --verify +pid)", null, dynamic.status === 0 ? `valid ${dynamic.text.split("\n").slice(-1)[0]}`.trim() : dynamic.text);
+}
 check("main process is still running", !early, early ? `gone after ${early.afterMs} ms, code ${early.code}, signal ${early.signal}` : `${running.length} processes`);
 const gpuProcess = running.find(line => line.includes("--type=gpu-process"));
 const gpuFlags = (gpuProcess ?? "").split(" ").filter(part => /^--(use-gl|use-angle|enable-unsafe-swiftshader|disable-skia-graphite|disable-software-rasterizer)/.test(part));
