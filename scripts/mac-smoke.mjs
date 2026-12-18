@@ -23,10 +23,26 @@ const pageFacts = `JSON.stringify({
     userAgent: navigator.userAgent,
     canvases: document.querySelectorAll("canvas").length,
     kuteMenu: Boolean(document.querySelector("[onclick*='openKuteSettings']")),
+    kuteStyles: [...document.querySelectorAll("style[id^='kute']")].map(style => style.id),
     ids: ["uiBase", "menuHolder", "menuWindow", "instructionHolder", "gameUI", "mainLogo"].filter(id => document.getElementById(id)),
     width: innerWidth,
     height: innerHeight,
     pixelRatio: devicePixelRatio,
+})`;
+const hostFacts = `new Promise(resolve => {
+    const webview = window.chrome?.webview;
+    if (!webview) return resolve("null");
+    const done = value => {
+        webview.removeEventListener("message", onMessage);
+        resolve(JSON.stringify(value));
+    };
+    const onMessage = event => {
+        if (!event?.data?.version) return;
+        done({ version: event.data.version, platform: event.data.platform ?? null, hostFeatures: event.data.hostFeatures ?? [] });
+    };
+    webview.addEventListener("message", onMessage);
+    webview.postMessage("get-info");
+    setTimeout(() => done(null), 8000);
 })`;
 
 /** @type {{ name: string, state: "ok" | "FAIL" | "info", detail: string }[]} */
@@ -247,6 +263,8 @@ let targets = [];
 /** @type {any} */
 let page = null;
 /** @type {any} */
+let host = null;
+/** @type {any} */
 let gpu = null;
 if (portAnswered){
     await sleep(seconds * 1000);
@@ -254,9 +272,10 @@ if (portAnswered){
     const target = targets.find(entry => entry.type === "page" && !String(entry.url).startsWith("devtools://"));
     check("page target exists", Boolean(target), target ? `${target.url} "${target.title}"` : `${targets.length} targets`);
     if (target){
-        const [facts, shot] = await cdp(target.webSocketDebuggerUrl, [
+        const [facts, shot, answer] = await cdp(target.webSocketDebuggerUrl, [
             { method: "Runtime.evaluate", params: { expression: pageFacts, returnByValue: true } },
             { method: "Page.captureScreenshot", params: { format: "png" } },
+            { method: "Runtime.evaluate", params: { expression: hostFacts, returnByValue: true, awaitPromise: true } },
         ]);
         try {
             page = JSON.parse(facts?.result?.value);
@@ -264,11 +283,19 @@ if (portAnswered){
         catch {
             page = null;
         }
+        try {
+            host = JSON.parse(answer?.result?.value);
+        }
+        catch {
+            host = null;
+        }
         check("page answers over DevTools", Boolean(page), page ? `${page.readyState}, ${page.width}x${page.height} at ${page.pixelRatio}x, ${page.canvases} canvas, ids ${page.ids.join(" ") || "none"}` : JSON.stringify(facts));
         if (page){
             check("page is on the game's site", new URL(page.href).hostname.endsWith("krunker.io"), `${page.href} "${page.title}"`);
             check("bridge exists in the page (chrome.webview.postMessage)", page.bridge === "function", page.bridge);
             check("user agent", null, page.userAgent);
+            check("the host answers the page (get-info over the bridge)", Boolean(host?.version), host ? `version ${host.version}, platform ${host.platform}` : JSON.stringify(answer));
+            if (host) check("host features", null, host.hostFeatures.join(" "));
         }
         if (shot?.data) fs.writeFileSync(path.join(out, "page.png"), Buffer.from(shot.data, "base64"));
         check("page screenshot", Boolean(shot?.data), shot?.data ? "page.png" : JSON.stringify(shot));
@@ -310,7 +337,8 @@ const unknownFlags = linesWith(log, /unrecognized flag/);
 const ignoredFlags = linesWith(log, /remaining arguments were ignored/);
 check("host log", null, `${log.split("\n").length} lines`);
 const gotInfo = /web message: get-info/.test(log);
-check("the bundle ran (Kute's entry in the game menu, or get-info in the host log)", page?.kuteMenu === true || gotInfo, `menu entry ${page?.kuteMenu ? "yes" : "no"}, get-info in the log ${gotInfo ? "yes" : "no"}`);
+const kuteStyles = page?.kuteStyles ?? [];
+check("the bundle ran (a style of Kute's or its menu entry in the page, or get-info in the host log)", kuteStyles.length > 0 || page?.kuteMenu === true || gotInfo, `styles ${kuteStyles.join(" ") || "none"}, menu entry ${page?.kuteMenu ? "yes" : "no"}, get-info in the log ${gotInfo ? "yes" : "no"}`);
 check("V8 flags it does not know", null, unknownFlags.length ? [...new Set(unknownFlags)].join(" | ") : "none");
 check("V8 dropped no flag after an unknown one", ignoredFlags.length === 0, [...new Set(ignoredFlags)].join(" | "));
 check("message loop ended in the log", null, /main: message loop ended/.test(log) ? "yes" : "no");
@@ -329,7 +357,7 @@ for (const name of crashes) fs.copyFileSync(path.join(crashDir, name), path.join
 check("no crash report written", crashes.length === 0, crashes.join(", "));
 
 const failed = checks.filter(entry => entry.state === "FAIL");
-const report = { label, app, system, seconds, version, targets, page, gpu, network, processes: running, exit: exitOf(), crashes, checks };
+const report = { label, app, system, seconds, version, targets, page, host, gpu, network, processes: running, exit: exitOf(), crashes, checks };
 fs.writeFileSync(path.join(out, "report.json"), `${JSON.stringify(report, null, 4)}\n`);
 fs.writeFileSync(path.join(out, "report.md"), [
     `### ${label}: ${failed.length ? `${failed.length} of ${checks.length} checks FAILED` : `all ${checks.length} checks passed`}`,
