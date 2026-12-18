@@ -2,6 +2,11 @@ name: mac
 
 on:
   workflow_dispatch:
+    inputs:
+      update_test:
+        description: Test the updater too (builds the app a second time, with logging)
+        type: boolean
+        default: true
   workflow_call:
     inputs:
       ref:
@@ -10,6 +15,10 @@ on:
         default: ""
       require_notarized:
         description: Fail when the app and the disk image are not signed and notarized
+        type: boolean
+        default: false
+      update_test:
+        description: Test the updater too
         type: boolean
         default: false
   push:
@@ -176,6 +185,19 @@ jobs:
           path: target/mac/kute-silicon-macos.dmg
           if-no-files-found: error
           retention-days: 7
+
+      - name: Build the app the update test starts
+        if: steps.certificate.outcome == 'success' && (inputs.update_test || github.event_name == 'push')
+        env:
+          KUTE_MAC_IDENTITY: ${{ steps.certificate.outputs.identity }}
+          KUTE_MAC_APP: target/mac/update-test/Kute.app
+        run: |
+          cargo build -p kute --release --target aarch64-apple-darwin --features packaged,auto-update,editor-ignore,verbose-logs
+          bun macapp.js
+
+      - name: Test the updater
+        if: steps.certificate.outcome == 'success' && (inputs.update_test || github.event_name == 'push')
+        run: bun scripts/mac-update-test.mjs target/mac/update-test/Kute.app target/mac/kute-silicon-macos.dmg target/mac/Kute.app
 
       - name: Summary
         if: ${{ !cancelled() }}

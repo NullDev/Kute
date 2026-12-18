@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 const target = process.env.KUTE_MAC_TARGET ?? "aarch64-apple-darwin";
 const profile = process.env.KUTE_BUILD ?? "release";
 const buildDir = path.join(process.cwd(), "target", target, profile);
-const appPath = path.join(process.cwd(), "target", "mac", "Kute.app");
+const appPath = path.resolve(process.env.KUTE_MAC_APP ?? path.join("target", "mac", "Kute.app"));
 const appId = "lol.kute.Kute";
 const appName = "Kute";
 const frameworkName = "Chromium Embedded Framework.framework";
