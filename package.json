@@ -20,6 +20,8 @@
         "package:signed": "bun run build:auto-update && bun sign.js payload && bun run installer && bun sign.js installer && bun portable.js",
         "build:linux": "bun run esbuild && cargo build -p kute --release --features packaged,auto-update,editor-ignore && bun postbuild.js release",
         "package:linux": "bun run build:linux && bun appimage.js",
+        "build:mac": "bun run esbuild && cargo build -p kute --release --target aarch64-apple-darwin --features packaged,auto-update,editor-ignore",
+        "package:mac": "bun run build:mac && bun macapp.js",
         "lint": "eslint .",
         "lint:fix": "eslint . --fix",
         "typecheck": "tsc -p jsconfig.json && tsc -p src/frontend/tsconfig.json && tsc -p server/tsconfig.json"
