@@ -1,0 +1,198 @@
+<style>
+#atOptions {
+	box-sizing: border-box;
+	width: 340px;
+	max-width: 92vw;
+	max-height: 88vh;
+	overflow-y: auto;
+	padding: 1.6em 1.8em 1.3em 1.8em;
+	background: #1e1e1e;
+	color: #fff;
+	border-radius: 14px;
+	box-shadow: 0 8px 48px #000c;
+	font-family: Consolas, monospace;
+}
+
+#atOptions h2 {
+	margin: 0 0 0.3em 0;
+	font-size: 1.6em;
+	letter-spacing: 1px;
+	color: #35e0e8;
+	text-align: center;
+}
+
+.atHint {
+	margin-bottom: 1.1em;
+	color: #999;
+	text-align: center;
+}
+
+.atRow {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 1em;
+	margin: 0.6em 0;
+	color: #ccc;
+}
+
+.atRow input[type="checkbox"] {
+	width: 1.2em;
+	height: 1.2em;
+	accent-color: #35e0e8;
+	cursor: pointer;
+}
+
+.atRow input[type="color"] {
+	width: 3.2em;
+	height: 1.8em;
+	padding: 0;
+	border: none;
+	border-radius: 6px;
+	background: none;
+	cursor: pointer;
+}
+
+.atRow input[type="text"] {
+	width: 6.5em;
+	padding: 0.35em 0.5em;
+	border: 1px solid #2a2a2a;
+	border-radius: 6px;
+	background: #2a2a2a;
+	color: #fff;
+	font-family: inherit;
+	text-align: center;
+}
+
+.atRow input[type="text"]:focus {
+	border-color: #35e0e8;
+	outline: none;
+}
+
+.atRow select {
+	min-width: 0;
+	flex: 1 1 0;
+	padding: 0.35em 0.5em;
+	border: none;
+	border-radius: 6px;
+	background: #2a2a2a;
+	color: #fff;
+	font-family: inherit;
+	cursor: pointer;
+}
+
+#atMapHint {
+	min-height: 2.6em;
+	color: #888;
+	font-size: 0.9em;
+}
+
+#atMapReset {
+	white-space: nowrap;
+	color: #35e0e8;
+	text-decoration: underline;
+	cursor: pointer;
+	user-select: none;
+}
+
+#atMapReset[hidden] {
+	display: none;
+}
+
+.atColor {
+	display: flex;
+	align-items: center;
+	gap: 0.5em;
+}
+
+#atPresets {
+	display: flex;
+	gap: 0.4em;
+	margin: 0.5em 0 0.3em 0;
+}
+
+.atPreset {
+	flex: 1 1 0;
+	height: 26px;
+	border: 1px solid #2a2a2a;
+	border-radius: 6px;
+	cursor: pointer;
+}
+
+.atPreset:hover,
+.atPreset.active {
+	border-color: #fff;
+}
+
+#atStrength {
+	width: 100%;
+	margin: 0 0 0.4em 0;
+	accent-color: #35e0e8;
+	cursor: pointer;
+}
+
+#atModes {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4em;
+	margin: 0.2em 0 0.6em 0;
+}
+
+.atMode {
+	padding: 0.45em 0.7em;
+	border: 1px solid #2a2a2a;
+	border-radius: 8px;
+	background: #2a2a2a;
+	color: #999;
+	cursor: pointer;
+	user-select: none;
+}
+
+.atMode:hover {
+	color: #fff;
+}
+
+.atMode.active {
+	border-color: #35e0e8;
+	background: #1b5e63;
+	color: #fff;
+}
+
+#atModeHint {
+	min-height: 3.9em;
+	color: #888;
+	font-size: 0.9em;
+}
+
+#atDone {
+	margin-top: 0.8em;
+	padding: 0.7em 0.5em;
+	border-radius: 8px;
+	background: #1b5e63;
+	color: #fff;
+	text-align: center;
+	cursor: pointer;
+	user-select: none;
+}
+
+#atDone:hover {
+	background: #23777d;
+}
+</style>
+<div id="atOptions">
+	<h2>Ambient Tint</h2>
+	<div class="atHint">Colors the 3D picture, the HUD stays as it is. Changes show at once</div>
+	<label class="atRow">Tint the game <input type="checkbox" id="atEnabled"></label>
+	<label class="atRow">Map <select id="atMap"></select></label>
+	<div id="atMapHint"><span id="atMapText"></span> <span id="atMapReset" hidden>Remove it</span></div>
+	<div id="atPresets"></div>
+	<div class="atRow">Color
+		<span class="atColor"><input type="text" id="atHex" maxlength="7" spellcheck="false"><input type="color" id="atPicker"></span>
+	</div>
+	<div class="atRow">Strength <span id="atStrengthValue"></span></div>
+	<input type="range" id="atStrength" min="0" max="100" step="1">
+	<div class="atRow">Blend</div>
+	<div id="atModes"></div>
+	<div id="atModeHint"></div>
+	<div id="atDone">Done</div>
+</div>

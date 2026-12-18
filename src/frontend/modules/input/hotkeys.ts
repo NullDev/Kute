@@ -59,6 +59,7 @@ const ACTIONS: HotkeyAction[] = [
     { id: "devtools", label: "Developer tools", group: "window", fallback: plain(123, "F12") },
     { id: "toggleSpotify", label: "Spotify overlay", note: "on and off", group: "toggle", fallback: null, setting: "spotifyOverlay" },
     { id: "toggleKeystrokes", label: "Keystrokes", note: "on and off", group: "toggle", fallback: null, setting: "keystrokes" },
+    { id: "toggleAmbientTint", label: "Ambient Tint", note: "on and off", group: "toggle", fallback: null, setting: "ambientTint" },
     { id: "chatLogs", label: "Chat logs", note: "open and close", group: "toggle", fallback: plain(112, "F1"), run: openChatLogs },
     accountSlot(1),
     accountSlot(2),
