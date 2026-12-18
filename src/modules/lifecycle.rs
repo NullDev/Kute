@@ -289,9 +289,9 @@ pub fn set_panic_hook() -> io::Result<()> {
     Ok(())
 }
 
-const WAIT_PID_ARG: &str = "--wait-pid=";
+pub const WAIT_PID_ARG: &str = "--wait-pid=";
 
-pub fn restart() {
+pub fn relaunch() {
     let args: Vec<String> = crate::LAUNCH_ARGS.lock().unwrap().clone();
     #[cfg(target_os = "linux")]
     let exe = env::var_os("APPIMAGE").map(std::path::PathBuf::from).ok_or(()).or_else(|_| env::current_exe());
@@ -306,6 +306,10 @@ pub fn restart() {
             .spawn()
             .ok();
     }
+}
+
+pub fn restart() {
+    relaunch();
     crate::window::close_all();
 }
 

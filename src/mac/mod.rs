@@ -14,6 +14,7 @@ pub mod replay;
 pub mod specs;
 pub mod spotify;
 pub mod sys;
+pub mod update_install;
 #[path = "../linux/updater.rs"]
 pub mod updater;
 #[path = "../linux/window.rs"]

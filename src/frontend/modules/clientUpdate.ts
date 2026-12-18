@@ -26,12 +26,30 @@ const inMenu = (): Promise<void> => new Promise((resolve) => {
 
 const megabytes = (bytes: number): string => `${Math.round(bytes / 1048576)} MB`;
 
-class LinuxUpdate {
+const WORDING = {
+    linux: {
+        feature: "appimage-update",
+        installs: "It replaces your Kute AppImage and starts the next time you open Kute.",
+        cannot: "This copy of Kute does not run as an AppImage and cannot update itself. The download page has the new version.",
+        ready: "It starts the next time you open Kute. Restart now to use it right away.",
+    },
+    macos: {
+        feature: "mac-update",
+        installs: "It gets installed when you close Kute.",
+        cannot: "Kute cannot replace itself where it is. Move Kute into your Applications folder, or get the new version from the download page.",
+        ready: "It gets installed when you close Kute. Restart now to use it right away.",
+    },
+};
+
+class ClientUpdate {
     step = 0;
     busy = false;
+    wording = WORDING.linux;
 
     constructor(){
-        if (kute.platform !== "linux" || !kute.hostFeatures?.includes("appimage-update")) return;
+        const wording = kute.platform === "linux" || kute.platform === "macos" ? WORDING[kute.platform] : null;
+        if (!wording || !kute.hostFeatures?.includes(wording.feature)) return;
+        this.wording = wording;
 
         window.chrome.webview.addEventListener("message", (event) => {
             const update = (event.data as { update?: UpdateState })?.update;
@@ -60,11 +78,11 @@ class LinuxUpdate {
             paragraphs: install
                 ? [
                     `You have ${update.current}. The update${update.size ? ` (${megabytes(update.size)})` : ""} downloads while you play.`,
-                    "It replaces your Kute AppImage and starts the next time you open Kute.",
+                    this.wording.installs,
                 ]
                 : [
                     `You have ${update.current}.`,
-                    "This copy of Kute does not run as an AppImage and cannot update itself. The download page has the new version.",
+                    this.wording.cannot,
                 ],
             stay: "Later",
             leave: install ? "Update" : "Open download page",
@@ -90,7 +108,7 @@ class LinuxUpdate {
         sessionStorage.setItem(READY_KEY, update.version);
         const restart = await confirmPopup({
             title: `Kute ${update.version} is ready`,
-            paragraphs: ["It starts the next time you open Kute. Restart now to use it right away."],
+            paragraphs: [this.wording.ready],
             stay: "Later",
             leave: "Restart now",
         });
@@ -98,4 +116,4 @@ class LinuxUpdate {
     }
 }
 
-export default new LinuxUpdate();
+export default new ClientUpdate();

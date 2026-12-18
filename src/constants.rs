@@ -3,8 +3,12 @@ pub const UPDATE_URL: &str = "https://api.github.com/repos/NullDev/Kute/releases
 pub const RELEASE_PAGE_URL: &str = "https://github.com/NullDev/Kute/releases/latest";
 #[cfg(windows)]
 pub const INSTALLER_ASSET: &str = "kute-setup-x86_64.msi";
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 pub const APPIMAGE_ASSET: &str = "kute-x86_64.AppImage";
+#[cfg(target_os = "macos")]
+pub const MAC_ASSET: &str = "kute-silicon-macos.dmg";
+#[cfg(target_os = "macos")]
+pub const MAC_UPDATE_REQUIREMENT: &str = r#"=anchor apple generic and identifier "lol.kute.Kute" and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "ALYP4G5S7V""#;
 pub const RELEASE_DOWNLOAD_PREFIX: &str = "https://github.com/NullDev/Kute/releases/download/";
 #[cfg(windows)]
 pub const PORTABLE_MARKER: &str = "portable.flag";

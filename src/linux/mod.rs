@@ -1,4 +1,3 @@
-// linux siblings of the win32 modules, re-exported under the same paths in main.rs
 pub mod dpapi;
 pub mod gpu;
 pub mod input;
@@ -13,5 +12,6 @@ pub mod replay;
 pub mod specs;
 pub mod spotify;
 pub mod sys;
+pub mod update_install;
 pub mod updater;
 pub mod window;
