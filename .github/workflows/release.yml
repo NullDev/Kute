@@ -341,19 +341,19 @@ jobs:
       - name: Download the Mac app
         uses: actions/download-artifact@v8
         with:
-          pattern: kute-silicon-macos-zip-*
+          pattern: kute-silicon-macos-dmg-*
           merge-multiple: true
           path: target
 
       - name: Attest the Mac app
         uses: actions/attest-build-provenance@v4
         with:
-          subject-path: target/kute-silicon-macos.zip
+          subject-path: target/kute-silicon-macos.dmg
 
       - name: Add the Mac app to the draft release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ needs.release.outputs.version }}" target/kute-silicon-macos.zip --clobber --repo "${{ github.repository }}"
+        run: gh release upload "${{ needs.release.outputs.version }}" target/kute-silicon-macos.dmg --clobber --repo "${{ github.repository }}"
 
       - name: Check that the installer is still the first asset
         env:

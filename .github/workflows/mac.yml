@@ -9,7 +9,7 @@ on:
         type: string
         default: ""
       require_notarized:
-        description: Fail when the app is not signed and notarized
+        description: Fail when the app and the disk image are not signed and notarized
         type: boolean
         default: false
   push:
@@ -99,34 +99,15 @@ jobs:
           codesign --verify --deep --strict --verbose=2 target/mac/Kute.app
           codesign -dvv target/mac/Kute.app 2>&1 | grep -E "Authority|TeamIdentifier|Timestamp|flags|Identifier|Signature" | tee target/mac/smoke/signature.txt
 
-      - name: Notarize
+      - name: Notarize the app
         if: steps.certificate.outcome == 'success' && env.HAS_NOTARY_KEY == 'true'
         env:
           MAC_NOTARY_KEY: ${{ secrets.MAC_NOTARY_KEY }}
           MAC_NOTARY_KEY_ID: ${{ secrets.MAC_NOTARY_KEY_ID }}
           MAC_NOTARY_ISSUER_ID: ${{ secrets.MAC_NOTARY_ISSUER_ID }}
-        run: |
-          key="$RUNNER_TEMP/notary-key.p8"
-          printf '%s\n' "$MAC_NOTARY_KEY" > "$key"
-          ditto -c -k --keepParent target/mac/Kute.app "$RUNNER_TEMP/Kute-notarize.zip"
-          xcrun notarytool submit "$RUNNER_TEMP/Kute-notarize.zip" --key "$key" --key-id "$MAC_NOTARY_KEY_ID" --issuer "$MAC_NOTARY_ISSUER_ID" --wait --timeout 20m --output-format json > target/mac/smoke/notary.json || true
-          cat target/mac/smoke/notary.json
-          id="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("id", ""))' target/mac/smoke/notary.json || true)"
-          status="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("status", ""))' target/mac/smoke/notary.json || true)"
-          if [ -n "$id" ]; then
-            xcrun notarytool log "$id" --key "$key" --key-id "$MAC_NOTARY_KEY_ID" --issuer "$MAC_NOTARY_ISSUER_ID" target/mac/smoke/notary-log.json || true
-          fi
-          rm -f "$key"
-          if [ "$status" = "Accepted" ]; then
-            xcrun stapler staple target/mac/Kute.app
-          elif [ "$status" = "Invalid" ] || [ "$status" = "Rejected" ]; then
-            echo "::error::Apple's notary service answered $status"
-            exit 1
-          else
-            echo "::warning::no verdict from Apple's notary service in time (status: ${status:-none}), the app is signed but not stapled"
-          fi
+        run: bash .github/scripts/mac-notarize.sh target/mac/Kute.app app
 
-      - name: Ask Gatekeeper
+      - name: Ask Gatekeeper about the app
         if: steps.certificate.outcome == 'success'
         run: |
           xcrun stapler validate target/mac/Kute.app 2>&1 | tee target/mac/smoke/gatekeeper.txt || true
@@ -141,8 +122,60 @@ jobs:
       - name: Start the app
         run: bun scripts/mac-smoke.mjs app
 
-      - name: Pack the app
-        run: ditto -c -k --keepParent target/mac/Kute.app target/mac/kute-silicon-macos.zip
+      - name: Build the disk image
+        run: |
+          root="$RUNNER_TEMP/kute-dmg"
+          rm -rf "$root"
+          mkdir -p "$root"
+          ditto target/mac/Kute.app "$root/Kute.app"
+          ln -s /Applications "$root/Applications"
+          for attempt in 1 2 3; do
+            if hdiutil create -volname Kute -srcfolder "$root" -ov -format ULMO target/mac/kute-silicon-macos.dmg; then
+              break
+            fi
+            if [ "$attempt" = 3 ]; then
+              exit 1
+            fi
+            sleep 10
+          done
+          hdiutil verify target/mac/kute-silicon-macos.dmg
+          ls -l target/mac/kute-silicon-macos.dmg
+
+      - name: Sign the disk image
+        if: steps.certificate.outcome == 'success'
+        env:
+          KUTE_MAC_IDENTITY: ${{ steps.certificate.outputs.identity }}
+        run: |
+          codesign --force --timestamp --sign "$KUTE_MAC_IDENTITY" target/mac/kute-silicon-macos.dmg
+          codesign --verify --verbose=2 target/mac/kute-silicon-macos.dmg
+
+      - name: Notarize the disk image
+        if: steps.certificate.outcome == 'success' && env.HAS_NOTARY_KEY == 'true'
+        env:
+          MAC_NOTARY_KEY: ${{ secrets.MAC_NOTARY_KEY }}
+          MAC_NOTARY_KEY_ID: ${{ secrets.MAC_NOTARY_KEY_ID }}
+          MAC_NOTARY_ISSUER_ID: ${{ secrets.MAC_NOTARY_ISSUER_ID }}
+        run: bash .github/scripts/mac-notarize.sh target/mac/kute-silicon-macos.dmg image
+
+      - name: Ask Gatekeeper about the disk image
+        if: steps.certificate.outcome == 'success'
+        run: |
+          xcrun stapler validate target/mac/kute-silicon-macos.dmg 2>&1 | tee -a target/mac/smoke/gatekeeper.txt || true
+          spctl --assess --type open --context context:primary-signature -vvv target/mac/kute-silicon-macos.dmg 2>&1 | tee -a target/mac/smoke/gatekeeper.txt || true
+
+      - name: Check that the disk image is notarized
+        if: inputs.require_notarized
+        run: |
+          xcrun stapler validate target/mac/kute-silicon-macos.dmg
+          spctl --assess --type open --context context:primary-signature -vvv target/mac/kute-silicon-macos.dmg
+
+      - name: Upload the disk image
+        uses: actions/upload-artifact@v7
+        with:
+          name: kute-silicon-macos-dmg-${{ github.sha }}
+          path: target/mac/kute-silicon-macos.dmg
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Summary
         if: ${{ !cancelled() }}
@@ -165,11 +198,3 @@ jobs:
           path: target/mac/smoke
           if-no-files-found: warn
           retention-days: 14
-
-      - name: Upload the app
-        uses: actions/upload-artifact@v7
-        with:
-          name: kute-silicon-macos-zip-${{ github.sha }}
-          path: target/mac/kute-silicon-macos.zip
-          if-no-files-found: error
-          retention-days: 7
