@@ -9,6 +9,7 @@ const out = path.resolve("target", "mac", "smoke", label);
 const port = Number(process.env.KUTE_DEBUG_PORT ?? 13222);
 const seconds = Number(process.env.KUTE_SMOKE_SECONDS ?? 40);
 const url = process.env.KUTE_SMOKE_URL ?? "https://krunker.io/";
+const extraArgs = (process.env.KUTE_SMOKE_ARGS ?? "").split(" ").filter(Boolean);
 const settingsDir = path.join(os.homedir(), "Library", "Application Support", "Kute");
 const crashDir = path.join(os.homedir(), "Library", "Logs", "DiagnosticReports");
 const binary = path.join(app, "Contents", "MacOS", "Kute");
@@ -158,6 +159,8 @@ const system = {
     memoryGb: Math.round(os.totalmem() / 1073741824),
 };
 console.log(`${label}: ${app} on macOS ${system.os} ${system.arch}, ${system.cpu}, ${system.model}`);
+if (extraArgs.length) check("extra arguments", null, extraArgs.join(" "));
+run("screencapture", ["-x", path.join(out, "desktop-before.png")]);
 
 const signature = run("codesign", ["--verify", "--deep", "--strict", "--verbose=2", app]);
 check("codesign accepts the bundle (--verify --deep --strict)", signature.status === 0, signature.text.split("\n").slice(-2).join(" | "));
@@ -167,7 +170,7 @@ check("libraries the main executable links", null, linked.text.split("\n").slice
 const started = Date.now();
 const logPath = path.join(out, "host.log");
 const logFile = fs.openSync(logPath, "w");
-const child = spawn(binary, [`--kute-open=${url}`, "--remote-allow-origins=*"], {
+const child = spawn(binary, [`--kute-open=${url}`, "--remote-allow-origins=*", ...extraArgs], {
     env: { ...process.env, KUTE_DEBUG_PORT: String(port), KUTE_API_URL: "http://127.0.0.1:3030/api" },
     stdio: ["ignore", logFile, logFile],
 });
@@ -235,8 +238,10 @@ const running = processes();
 fs.writeFileSync(path.join(out, "processes.txt"), `${running.join("\n")}\n`);
 const early = exitOf();
 check("main process is still running", !early, early ? `gone after ${early.afterMs} ms, code ${early.code}, signal ${early.signal}` : `${running.length} processes`);
-check("GPU helper is running", running.some(line => line.includes("Kute Helper (GPU)")), "");
-check("renderer helper is running", running.some(line => line.includes("Kute Helper (Renderer)")), "");
+const gpuProcess = running.find(line => line.includes("--type=gpu-process"));
+const gpuFlags = (gpuProcess ?? "").split(" ").filter(part => /^--(use-gl|use-angle|enable-unsafe-swiftshader)/.test(part));
+check("GPU process is running", Boolean(gpuProcess), gpuProcess ? `${/Kute Helper[^/]*\.app/.exec(gpuProcess)?.[0]} ${gpuFlags.join(" ")}` : "");
+check("renderer process is running", running.some(line => line.includes("--type=renderer")), `${running.filter(line => line.includes("--type=renderer")).length}`);
 
 if (!early && version?.webSocketDebuggerUrl){
     await cdp(version.webSocketDebuggerUrl, [{ method: "Browser.close" }]);
