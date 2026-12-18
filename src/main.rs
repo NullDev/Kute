@@ -158,6 +158,8 @@ fn main() {
     } else {
         modules::lifecycle::wait_for_previous_instance();
         modules::lifecycle::register_instance();
+        #[cfg(all(target_os = "macos", feature = "auto-update"))]
+        mac::update_install::install_staged_at_start();
         modules::recovery::start();
     }
     if new_install {

@@ -132,6 +132,7 @@ pub fn host_features() -> serde_json::Value {
         "performance-mode",
         "cef-patches",
         "hotkeys",
+        "mac-update",
         "ramp-boost",
         "mute",
         "userscripts-live",
