@@ -20,16 +20,7 @@ const installed = path.join(installDir, "Kute.app");
 const installedBinary = path.join(installed, "Contents", "MacOS", "Kute");
 const stageDir = path.join(installDir, ".kute-update.noindex");
 const mountDir = path.join(settingsDir, "update", "mount");
-const listen = `(() => {
-    if (!window.__kuteUpdates){
-        window.__kuteUpdates = [];
-        window.chrome.webview.addEventListener("message", event => {
-            if (event.data && event.data.update) window.__kuteUpdates.push(event.data.update);
-        });
-    }
-    window.chrome.webview.postMessage("update-state");
-    return JSON.stringify(window.__kuteUpdates);
-})()`;
+const gamePage = "https://krunker.io/";
 
 /** @type {{ name: string, state: "ok" | "FAIL" | "info", detail: string }[]} */
 const checks = [];
@@ -138,9 +129,10 @@ async function getJson(pathname){
  * @param {string} socketUrl
  * @param {string} method
  * @param {Record<string, unknown>} [params]
+ * @param {number} [timeout]
  * @return {Promise<any>}
  */
-function cdp(socketUrl, method, params = {}){
+function cdp(socketUrl, method, params = {}, timeout = 15000){
     return new Promise(resolve => {
         const socket = new WebSocket(socketUrl);
         let done = false;
@@ -150,7 +142,7 @@ function cdp(socketUrl, method, params = {}){
             socket.close();
             resolve(value);
         };
-        setTimeout(() => finish(null), 15000);
+        setTimeout(() => finish(null), timeout);
         socket.addEventListener("open", () => socket.send(JSON.stringify({ id: 1, method, params })));
         socket.addEventListener("message", event => {
             const message = JSON.parse(String(event.data));
@@ -162,19 +154,41 @@ function cdp(socketUrl, method, params = {}){
 }
 
 /**
- * @return {Promise<any[]>}
+ * @return {Promise<any>}
  */
-async function updates(){
+async function pageTarget(){
     const targets = (await getJson("/json/list")) ?? [];
-    const target = targets.find((/** @type {any} */ entry) => entry.type === "page" && String(entry.url).includes("/page"));
-    if (!target) return [];
-    const result = await cdp(target.webSocketDebuggerUrl, "Runtime.evaluate", { expression: listen, returnByValue: true });
-    try {
-        return JSON.parse(result?.result?.value);
-    }
-    catch {
-        return [];
-    }
+    return targets.find((/** @type {any} */ entry) => entry.type === "page" && String(entry.url).startsWith(gamePage)) ?? null;
+}
+
+/**
+ * @param {string[]} stages
+ * @param {number} seconds
+ * @return {string}
+ */
+function stageWaiter(stages, seconds){
+    return `new Promise(resolve => {
+    const webview = window.chrome?.webview;
+    if (!webview) return resolve("null");
+    const wanted = ${JSON.stringify(stages)};
+    let last = null;
+    let timer = 0;
+    const done = hit => {
+        clearInterval(timer);
+        webview.removeEventListener("message", onMessage);
+        resolve(JSON.stringify({ hit, last }));
+    };
+    const onMessage = event => {
+        const update = event?.data?.update;
+        if (!update) return;
+        last = update;
+        if (wanted.includes(update.stage)) done(update);
+    };
+    webview.addEventListener("message", onMessage);
+    webview.postMessage("update-state");
+    timer = setInterval(() => webview.postMessage("update-state"), 1000);
+    setTimeout(() => done(null), ${seconds * 1000});
+})`;
 }
 
 /**
@@ -182,8 +196,7 @@ async function updates(){
  * @return {Promise<void>}
  */
 async function post(message){
-    const targets = (await getJson("/json/list")) ?? [];
-    const target = targets.find((/** @type {any} */ entry) => entry.type === "page" && String(entry.url).includes("/page"));
+    const target = await pageTarget();
     if (target) await cdp(target.webSocketDebuggerUrl, "Runtime.evaluate", { expression: `window.chrome.webview.postMessage(${JSON.stringify(message)})` });
 }
 
@@ -193,12 +206,35 @@ async function post(message){
  * @return {Promise<any>}
  */
 async function waitForStage(stages, seconds){
-    for (let waited = 0; waited < seconds; waited++){
-        const hit = (await updates()).find(update => stages.includes(update.stage));
-        if (hit) return hit;
-        await sleep(1000);
+    const deadline = Date.now() + (seconds * 1000);
+    /** @type {any} */
+    let seen = null;
+    while (Date.now() < deadline){
+        const target = await pageTarget();
+        if (!target){
+            await sleep(1000);
+            continue;
+        }
+        const slice = Math.max(1, Math.min(10, Math.ceil((deadline - Date.now()) / 1000)));
+        const result = await cdp(
+            target.webSocketDebuggerUrl,
+            "Runtime.evaluate",
+            { expression: stageWaiter(stages, slice), returnByValue: true, awaitPromise: true },
+            (slice + 5) * 1000,
+        );
+        /** @type {any} */
+        let answer = null;
+        try {
+            answer = JSON.parse(result?.result?.value);
+        }
+        catch {
+            answer = null;
+        }
+        if (answer?.hit) return answer.hit;
+        if (answer?.last) seen = answer.last;
+        if (!answer) await sleep(1000);
     }
-    return null;
+    return seen ? { stage: "none of the awaited", last: seen } : null;
 }
 
 /**
@@ -210,6 +246,17 @@ function mainProcesses(){
         .map(line => line.trim())
         .filter(line => line.includes(work) && !line.includes("--type="))
         .map(line => ({ pid: Number(line.split(" ")[0]), command: line.slice(line.indexOf(" ") + 1) }));
+}
+
+/**
+ * @return {string}
+ */
+function signatureNow(){
+    const lastLine = (/** @type {string} */ text) => text.split("\n").slice(-1)[0];
+    const pid = mainProcesses()[0]?.pid;
+    const onDisk = run("codesign", ["--verify", "--deep", "--strict", installed]);
+    const running = pid ? run("codesign", ["--verify", "--verbose=2", `+${pid}`]) : { status: null, text: "no process" };
+    return `on disk ${onDisk.status === 0 ? "valid" : lastLine(onDisk.text)}, running ${running.status === 0 ? "valid" : lastLine(running.text)}`;
 }
 
 /**
@@ -248,7 +295,7 @@ function install(){
  */
 async function start(label){
     const log = fs.openSync(path.join(out, `${label}.log`), "a");
-    const child = spawn(installedBinary, [`--kute-open=http://127.0.0.1:${serverPort}/page`, "--remote-allow-origins=*"], {
+    const child = spawn(installedBinary, [`--kute-open=${gamePage}`, "--remote-allow-origins=*"], {
         env: {
             ...process.env,
             KUTE_DEBUG_PORT: String(port),
@@ -302,8 +349,12 @@ async function refused(name){
         await stopAll();
         return;
     }
-    const offer = await waitForStage(["offer"], 60);
-    check(`${name}: update is offered and installable`, offer?.install === true, JSON.stringify(offer));
+    const offer = await waitForStage(["offer"], 90);
+    check(`${name}: macOS on the installed test app's signature`, null, signatureNow());
+    if (!check(`${name}: update is offered and installable`, offer?.install === true, JSON.stringify(offer))){
+        await stopAll();
+        return;
+    }
     await post("update-install");
     const end = await waitForStage(["ready", "failed"], 240);
     check(`${name}: the update is refused`, end?.stage === "failed" && /not signed/.test(end.error ?? ""), JSON.stringify(end));
@@ -323,8 +374,12 @@ async function staged(name){
         await stopAll();
         return false;
     }
-    const offer = await waitForStage(["offer"], 60);
-    check(`${name}: update is offered and installable`, offer?.install === true, JSON.stringify(offer));
+    const offer = await waitForStage(["offer"], 90);
+    check(`${name}: macOS on the installed test app's signature`, null, signatureNow());
+    if (!check(`${name}: update is offered and installable`, offer?.install === true, JSON.stringify(offer))){
+        await stopAll();
+        return false;
+    }
     await post("update-install");
     const end = await waitForStage(["ready", "failed"], 300);
     if (!check(`${name}: the update is staged`, end?.stage === "ready", JSON.stringify(end))){
@@ -386,10 +441,6 @@ const server = http.createServer((request, response) => {
     else if (request.url === `/${assetName}`){
         response.writeHead(200, { "content-type": "application/octet-stream", "content-length": served.size });
         fs.createReadStream(served.file).pipe(response);
-    }
-    else if (request.url === "/page"){
-        response.writeHead(200, { "content-type": "text/html" });
-        response.end("<!doctype html><title>Kute update test</title><p>Kute update test</p>");
     }
     else {
         response.writeHead(404);
