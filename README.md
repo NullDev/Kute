@@ -39,7 +39,7 @@ Kute is a high-performance Krunker client designed to enhance your gaming experi
 - [x] Queue ranked without the game open, ranked match alert, rank progress with ELO
 - [x] Encrypted Account Manager
 - [x] HUD editor, keystrokes, better chat and chat logs
-- [x] Classic menu, cleaner menu, Kute CSS, motion blur, custom sky, Kute icons
+- [x] Classic menu, cleaner menu, Kute CSS, motion blur, custom sky, ambient tint, Kute icons
 - [x] OBS capture plugin, officially supported by Medal.tv
 - [x] Discord Rich Presence
 - [x] Autoupdater, diagnostics report, safe mode and crash finder
