@@ -1,12 +1,13 @@
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 static LAST: Mutex<Option<(u64, u64)>> = Mutex::new(None);
+static HOST: OnceLock<libc::mach_port_t> = OnceLock::new();
 
 fn cpu_ticks() -> Option<(u64, u64)> {
     let mut info = libc::host_cpu_load_info { cpu_ticks: [0; 4] };
     let mut count = (size_of::<libc::host_cpu_load_info>() / size_of::<libc::integer_t>()) as libc::mach_msg_type_number_t;
     #[allow(deprecated)]
-    let host = unsafe { libc::mach_host_self() };
+    let host = *HOST.get_or_init(|| unsafe { libc::mach_host_self() });
     let result = unsafe { libc::host_statistics(host, libc::HOST_CPU_LOAD_INFO, (&raw mut info).cast(), &mut count) };
     if result != libc::KERN_SUCCESS {
         return None;
