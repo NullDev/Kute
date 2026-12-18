@@ -21,10 +21,11 @@ const installedBinary = path.join(installed, "Contents", "MacOS", "Kute");
 const stageDir = path.join(installDir, ".kute-update.noindex");
 const mountDir = path.join(settingsDir, "update", "mount");
 const gamePage = "https://krunker.io/";
-const restartScript = path.join(settingsDir, "scripts", "kute-update-test.js");
-const restartScriptSource = `(() => {
+const pageScript = path.join(settingsDir, "scripts", "kute-update-test.js");
+const pageScriptSource = `(() => {
     const webview = window.chrome && window.chrome.webview;
     if (!webview) return;
+    const restart = RESTART;
     let asked = false;
     let restarting = false;
     webview.addEventListener("message", event => {
@@ -34,7 +35,7 @@ const restartScriptSource = `(() => {
             asked = true;
             webview.postMessage("update-install");
         }
-        if (update.stage === "ready" && !restarting){
+        if (restart && update.stage === "ready" && !restarting){
             restarting = true;
             setTimeout(() => webview.postMessage("update-restart"), 12000);
         }
@@ -467,20 +468,30 @@ function swapped(name){
 }
 
 /**
+ * @param {number} pid
+ * @return {string}
+ */
+function askToQuit(pid){
+    const asked = run("osascript", ["-l", "JavaScript", "-e", `ObjC.import("AppKit"); const app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(${pid}); app.isNil() ? "no such app" : String(app.terminate);`]);
+    return asked.text.trim().split("\n").slice(-1)[0];
+}
+
+/**
+ * @param {"restart" | "quit"} name
  * @return {Promise<void>}
  */
-async function restarted(){
+async function unattended(name){
     serving = "good";
     if (!install()){
-        check("restart: test app installed", false);
+        check(`${name}: test app installed`, false);
         return;
     }
-    fs.mkdirSync(path.dirname(restartScript), { recursive: true });
-    fs.writeFileSync(restartScript, restartScriptSource);
-    const answered = await start("restart", false);
+    fs.mkdirSync(path.dirname(pageScript), { recursive: true });
+    fs.writeFileSync(pageScript, pageScriptSource.replace("RESTART", String(name === "restart")));
+    const answered = await start(name, false);
     const first = mainProcesses().map(entry => entry.pid);
-    if (!check("restart: app starts without a DevTools port", answered && first.length > 0, first.join(" "))){
-        fs.rmSync(restartScript, { force: true });
+    if (!check(`${name}: app starts without a DevTools port`, answered && first.length > 0, first.join(" "))){
+        fs.rmSync(pageScript, { force: true });
         await stopAll();
         return;
     }
@@ -489,25 +500,37 @@ async function restarted(){
         await sleep(1000);
         ready = fs.existsSync(path.join(stageDir, "ready"));
     }
-    fs.rmSync(restartScript, { force: true });
-    if (!check("restart: the page stages the update by itself", ready, "")){
+    fs.rmSync(pageScript, { force: true });
+    if (!check(`${name}: the page stages the update by itself`, ready, "")){
         await stopAll();
         return;
     }
-    check("restart: the running app is not replaced yet", installedIs() === "test", installedIs());
+    check(`${name}: the running app is not replaced yet`, installedIs() === "test", installedIs());
+    if (name === "quit"){
+        await sleep(3000);
+        check("quit: macOS takes the quit request (what Cmd+Q sends)", null, askToQuit(first[0]));
+    }
     let after = /** @type {{ pid: number, command: string }[]} */ ([]);
     for (let waited = 0; waited < 90; waited++){
         await sleep(1000);
         const now = mainProcesses();
         after = now.filter(entry => !first.includes(entry.pid));
-        if (after.length && !now.some(entry => first.includes(entry.pid)) && installedIs() === "release") break;
-        if (waited === 60 && now.some(entry => first.includes(entry.pid))){
-            check("restart: still running 60 s after the update was staged", null, await stuck("restart", first[0]));
+        const oldGone = !now.some(entry => first.includes(entry.pid));
+        if (oldGone && installedIs() === "release" && (name === "quit" || after.length)) break;
+        if (waited === 60 && !oldGone){
+            check(`${name}: still running after 60 s`, null, await stuck(name, first[0]));
         }
     }
-    check("restart: the old process ends by itself", !mainProcesses().some(entry => first.includes(entry.pid)), "");
+    check(`${name}: the old process ends by itself`, !mainProcesses().some(entry => first.includes(entry.pid)), "");
+    if (name === "quit"){
+        await sleep(10000);
+        check("quit: no new process starts", mainProcesses().length === 0, mainProcesses().map(entry => entry.pid).join(" "));
+        swapped(name);
+        await stopAll();
+        return;
+    }
     check("restart: a new process runs", after.length > 0, after.map(entry => entry.pid).join(" "));
-    swapped("restart");
+    swapped(name);
     await sleep(15000);
     const renderers = run("ps", ["-axo", "command="]).text.split("\n").filter(line => line.includes(work) && line.includes("--type=renderer")).length;
     check("restart: the new app is still up with a renderer after 15 s", mainProcesses().length > 0 && renderers > 0, `${renderers} renderer processes`);
@@ -568,7 +591,8 @@ if (await staged("later")){
     swapped("later");
 }
 
-await restarted();
+await unattended("restart");
+await unattended("quit");
 
 if (await staged("killed")){
     await stopAll();
