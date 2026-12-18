@@ -566,7 +566,7 @@ fn merge_list_switch(cmd: &mut CommandLine, key: &str, value: &str) {
     cmd.append_switch_with_value(Some(&name), Some(&CefString::from(joined.as_str())));
 }
 
-fn merge_spaced_switch(cmd: &mut CommandLine, key: &str, value: &str) {
+fn merge_js_flags(cmd: &mut CommandLine, key: &str, value: &str) {
     let name = CefString::from(key);
     let existing = if cmd.has_switch(Some(&name)) != 0 {
         utils::cef_to_string(&cmd.switch_value(Some(&name)))
@@ -576,7 +576,7 @@ fn merge_spaced_switch(cmd: &mut CommandLine, key: &str, value: &str) {
     let joined = if existing.is_empty() {
         value.to_string()
     } else {
-        format!("{existing} {value}")
+        format!("{existing},{value}")
     };
     cmd.append_switch_with_value(Some(&name), Some(&CefString::from(joined.as_str())));
 }
@@ -632,7 +632,7 @@ wrap_app! {
                 let flag = flag.trim_start_matches("--");
                 match flag.split_once('=') {
                     Some((k, v)) if k == "disable-features" || k == "enable-features" => merge_list_switch(cmd, k, v),
-                    Some((k, v)) if k == "js-flags" => merge_spaced_switch(cmd, k, v),
+                    Some((k, v)) if k == "js-flags" => merge_js_flags(cmd, k, v),
                     Some((k, v)) => cmd.append_switch_with_value(Some(&CefString::from(k)), Some(&CefString::from(v))),
                     None => cmd.append_switch(Some(&CefString::from(flag))),
                 }
