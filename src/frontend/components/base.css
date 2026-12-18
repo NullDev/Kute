@@ -15,6 +15,10 @@
 	}
 }
 
+html {
+	overscroll-behavior-x: none;
+}
+
 .entry-info {
 	z-index: 9;
 }
