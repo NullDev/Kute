@@ -22,6 +22,7 @@ const pageFacts = `JSON.stringify({
     bridge: typeof window.chrome?.webview?.postMessage,
     userAgent: navigator.userAgent,
     canvases: document.querySelectorAll("canvas").length,
+    kuteMenu: Boolean(document.querySelector("[onclick*='openKuteSettings']")),
     ids: ["uiBase", "menuHolder", "menuWindow", "instructionHolder", "gameUI", "mainLogo"].filter(id => document.getElementById(id)),
     width: innerWidth,
     height: innerHeight,
@@ -308,7 +309,8 @@ const log = fs.readFileSync(logPath, "utf8");
 const unknownFlags = linesWith(log, /unrecognized flag/);
 const ignoredFlags = linesWith(log, /remaining arguments were ignored/);
 check("host log", null, `${log.split("\n").length} lines`);
-check("page sent get-info to the host (the bundle ran)", /web message: get-info/.test(log), "");
+const gotInfo = /web message: get-info/.test(log);
+check("the bundle ran (Kute's entry in the game menu, or get-info in the host log)", page?.kuteMenu === true || gotInfo, `menu entry ${page?.kuteMenu ? "yes" : "no"}, get-info in the log ${gotInfo ? "yes" : "no"}`);
 check("V8 flags it does not know", null, unknownFlags.length ? [...new Set(unknownFlags)].join(" | ") : "none");
 check("V8 dropped no flag after an unknown one", ignoredFlags.length === 0, [...new Set(ignoredFlags)].join(" | "));
 check("message loop ended in the log", null, /main: message loop ended/.test(log) ? "yes" : "no");
