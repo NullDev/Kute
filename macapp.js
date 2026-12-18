@@ -113,7 +113,8 @@ function frameworkSource(){
     if (given){
         const dir = path.basename(given) === frameworkName ? given : path.join(given, frameworkName);
         if (!fs.existsSync(path.join(dir, "Chromium Embedded Framework"))) throw new Error(`no framework in ${given}`);
-        return dir;
+        const versioned = path.join(dir, "Versions", "A");
+        return fs.existsSync(versioned) ? versioned : dir;
     }
     const stock = findFramework(path.join(buildDir, "build"), 5);
     if (!stock) throw new Error(`no ${frameworkName} under ${path.join(buildDir, "build")}, build the client first`);
@@ -265,7 +266,7 @@ try {
     writeApp(appPath, appName, appId, binary, false);
     fs.mkdirSync(path.join(appPath, "Contents", "Resources"), { recursive: true });
     fs.copyFileSync(path.join(process.cwd(), "resources", "kute.icns"), path.join(appPath, "Contents", "Resources", "kute.icns"));
-    fs.cpSync(source, path.join(frameworks, frameworkName), { recursive: true, verbatimSymlinks: true });
+    fs.cpSync(source, path.join(frameworks, frameworkName), { recursive: true, dereference: true });
     const patched = process.env.KUTE_MAC_FRAMEWORK ? [] : overlay(overlayDir, path.join(frameworks, frameworkName));
     for (const helper of helpers){
         const name = `${appName} Helper${helper.suffix}`;
