@@ -39,7 +39,8 @@
         "type": "none",
         "category": "General",
         "button": "Show",
-        "buttonAction": "{{kute}}.autoDetect.showLast()"
+        "buttonAction": "{{kute}}.autoDetect.showLast()",
+        "hostFeature": "autodetect-v2"
     },
     "hotkeys": {
         "name": "Hotkeys",
