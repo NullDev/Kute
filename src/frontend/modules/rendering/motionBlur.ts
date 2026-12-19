@@ -189,7 +189,7 @@ class MotionBlur {
     }
 
     attach(): boolean{
-        if (!this.game?.isConnected) this.game = document.querySelector("body > canvas:not([id])");
+        if (!this.game?.isConnected) this.game = document.querySelector("body > canvas:not([id]):not([style*=\"fixed\"])");
         const { game } = this;
         if (!game) return false;
         if (!this.overlay && (this.unsupported || !this.createContext())){
