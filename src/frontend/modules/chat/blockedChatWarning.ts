@@ -26,8 +26,9 @@ export function blockedWord(text: string): string | null{
  * @return {boolean} whether the shown line is the sent one, censored characters included
  */
 export function sameMessage(sent: string, shown: string): boolean{
-    const a = sent.trim().replace(/\s+/g, " ");
-    const b = shown.trim().replace(/\s+/g, " ");
+    const plain = (text: string): string => text.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, "").trim().replace(/\s+/g, " ");
+    const a = plain(sent);
+    const b = plain(shown);
     if (a.length !== b.length || a.length === 0) return false;
     for (let i = 0; i < a.length; i++){
         if (a[i] !== b[i] && b[i] !== "*") return false;
