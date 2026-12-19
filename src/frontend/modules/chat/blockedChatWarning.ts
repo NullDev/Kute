@@ -1,4 +1,4 @@
-const BLOCKED_WORDS = ["null", "client"];
+const BLOCKED_WORDS = ["null", "client", "dot"];
 const ECHO_WINDOW_MS = 4000;
 const WARNING_COLOR = "#ff5a5a";
 
