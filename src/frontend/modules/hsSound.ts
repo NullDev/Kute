@@ -8,7 +8,19 @@ function savedVolume(key: string, fallback: number): number{
     return Number.isFinite(value) ? Math.min(Math.max(value, 0), 1) : fallback;
 }
 
-function soundUrl(): string{
+function gameSoundUrl(): string | null{
+    try {
+        const sound = window.SOUND as { sounds?: Record<string, { _src?: unknown } | undefined> } | undefined;
+        const src = sound?.sounds?.headshot_0?._src;
+        const url = Array.isArray(src) ? src[0] : src;
+        return typeof url === "string" && url.length > 0 ? url : null;
+    }
+    catch {
+        return null;
+    }
+}
+
+function defaultSoundUrl(): string{
     const entry = performance.getEntriesByType("resource").find((resource) => resource.name.includes(SOUND_PATH));
     return entry?.name ?? SOUND_URL;
 }
@@ -17,6 +29,7 @@ class HsSound {
     observer = new MutationObserver((mutations) => this.parseChat(mutations));
     context: AudioContext | null = null;
     buffer: Promise<AudioBuffer | null> | null = null;
+    bufferUrl = "";
 
     constructor(){
         kute.settings.toggleHsSound = (enabled): void => this.toggle(enabled);
@@ -34,16 +47,20 @@ class HsSound {
     }
 
     load(): Promise<AudioBuffer | null>{
+        const url = gameSoundUrl() ?? defaultSoundUrl();
+        if (this.buffer && url === this.bufferUrl) return this.buffer;
         this.context ??= new AudioContext();
         const {context} = this;
-        this.buffer ??= fetch(soundUrl())
+        this.bufferUrl = url;
+        const buffer = fetch(url)
             .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error(String(response.status)))))
             .then((data) => context.decodeAudioData(data))
             .catch(() => {
-                this.buffer = null;
+                if (this.buffer === buffer) this.buffer = null;
                 return null;
             });
-        return this.buffer;
+        this.buffer = buffer;
+        return buffer;
     }
 
     async play(): Promise<void>{
