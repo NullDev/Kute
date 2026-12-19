@@ -1,23 +1,42 @@
-const BLOCKED_WORDS = ["null", "client", "dot", "d0t"];
+const WORD_CHAR = /[\p{L}\p{N}]/u;
+const BLOCKED_PATTERNS = [
+    ...["null", "client", "dot", "d0t", "nig", "sid"].map((part) => new RegExp(part, "iu")),
+    /(?<![\p{L}\p{N}])fu+(?![\p{L}\p{N}])/iu,
+];
 const ECHO_WINDOW_MS = 4000;
 const WARNING_COLOR = "#ff5a5a";
 
+export type BlockedMatch = { match: string, word: string };
+
 /**
  * @param {string} text
- * @return {string | null} the first blocked word in the text
+ * @return {BlockedMatch | null} the first blocked part of the text and the word it sits in
  */
-export function blockedWord(text: string): string | null{
-    const lower = text.toLowerCase();
-    let found: string | null = null;
-    let at = Infinity;
-    for (const word of BLOCKED_WORDS){
-        const index = lower.indexOf(word);
-        if (index !== -1 && index < at){
-            found = word;
-            at = index;
+export function blockedWord(text: string): BlockedMatch | null{
+    let start = Infinity;
+    let end = 0;
+    for (const pattern of BLOCKED_PATTERNS){
+        const found = pattern.exec(text);
+        if (found && found.index < start){
+            start = found.index;
+            end = found.index + found[0].length;
         }
     }
-    return found;
+    if (start === Infinity) return null;
+    let wordStart = start;
+    let wordEnd = end;
+    while (wordStart > 0 && WORD_CHAR.test(text[wordStart - 1])) wordStart--;
+    while (wordEnd < text.length && WORD_CHAR.test(text[wordEnd])) wordEnd++;
+    return { match: text.slice(start, end), word: text.slice(wordStart, wordEnd) };
+}
+
+/**
+ * @param {BlockedMatch} blocked
+ * @return {string} the blocked part, with the word around it when it is only part of one
+ */
+export function describeBlocked({ match, word }: BlockedMatch): string{
+    if (word.toLowerCase() === match.toLowerCase()) return `"${match}"`;
+    return `"${match}" (in "${word}")`;
 }
 
 /**
@@ -40,7 +59,7 @@ class BlockedChatWarning {
     chatList: HTMLElement | null = null;
     chatInput: HTMLInputElement | null = null;
     typed = "";
-    pending: { text: string, word: string, at: number }[] = [];
+    pending: { text: string, blocked: BlockedMatch, at: number }[] = [];
     observer: MutationObserver;
 
     constructor(){
@@ -59,11 +78,11 @@ class BlockedChatWarning {
         if (event.key !== "Enter" || event.isComposing) return;
         const text = this.chatInput?.value || this.typed;
         this.typed = "";
-        const word = blockedWord(text);
-        if (!word) return;
+        const blocked = blockedWord(text);
+        if (!blocked) return;
         const now = performance.now();
         this.pending = this.pending.filter((entry) => now - entry.at < ECHO_WINDOW_MS);
-        this.pending.push({ text, word, at: now });
+        this.pending.push({ text, blocked, at: now });
     };
 
     check(node: Node): void{
@@ -74,11 +93,11 @@ class BlockedChatWarning {
         const now = performance.now();
         const index = this.pending.findIndex((entry) => now - entry.at < ECHO_WINDOW_MS && sameMessage(entry.text, message.textContent ?? ""));
         if (index === -1) return;
-        const [{ word }] = this.pending.splice(index, 1);
+        const [{ blocked }] = this.pending.splice(index, 1);
         const warning = document.createElement("span");
         warning.className = "chatMsg";
         warning.style.color = WARNING_COLOR;
-        warning.textContent = ` \u200EMessage not sent. Krunker blocks "${word}" in chat, nobody else saw it.\u200E`;
+        warning.textContent = ` \u200EMessage not sent. Krunker blocks ${describeBlocked(blocked)} in chat, nobody else saw it.\u200E`;
         item.append(document.createElement("br"), warning);
         if (this.chatList) this.chatList.scrollTop = 1e9;
     }
