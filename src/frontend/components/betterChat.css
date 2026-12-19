@@ -30,12 +30,14 @@
 	transform: translateY(50px);
 }
 
-#uiBase.onGame #chatHolder:focus-within #chatInputHolder {
+#uiBase.onGame #chatHolder:focus-within #chatInputHolder,
+#uiBase.onGame #chatInputHolder:has(#voiceIcon.voiceOn) {
 	opacity: 1;
 	transform: translateY(0);
 }
 
-#uiBase.onGame #chatHolder:focus-within #chatList {
+#uiBase.onGame #chatHolder:focus-within #chatList,
+#uiBase.onGame #chatList:has(~ #chatInputHolder #voiceIcon.voiceOn) {
 	margin-bottom: 0;
 }
 

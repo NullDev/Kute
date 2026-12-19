@@ -1,21 +1,25 @@
 import { kute } from "../../client";
 import { OFFICIAL_MAPS, mapLabel } from "../shared/maps";
-import { TINT_MODES, tintPrimitives } from "./tintFilter";
+import { TINT_MODES, isNeutral, tintPrimitives } from "./tintFilter";
 import type { TintMode } from "./tintFilter";
 
 interface TintLook {
     color: string;
     strength: number;
     mode: TintMode;
+    brightness: number;
+    contrast: number;
 }
 
 interface AmbientTintConfig extends TintLook {
     maps: Record<string, TintLook>;
 }
 
-const DEFAULT_LOOK: TintLook = { color: "#9b4dff", strength: 60, mode: "multiply" };
+const DEFAULT_LOOK: TintLook = { color: "#9b4dff", strength: 60, mode: "multiply", brightness: 100, contrast: 100 };
+const GRADE_MIN = 50;
+const GRADE_MAX = 150;
 const FILTER_ID = "kuteAmbientTint";
-const GAME_CANVAS = "body > canvas:not([id])";
+const GAME_CANVAS = "body > canvas:not([id]):not([style*=\"fixed\"])";
 const TARGETS = `${GAME_CANVAS}, #kuteMotionBlur`;
 const MAP_LABEL = "#mapInfo";
 const COLOR_PATTERN = /^#[0-9a-f]{6}$/i;
@@ -52,13 +56,26 @@ function ownLook(maps: Record<string, TintLook>, key: string | null): TintLook |
     return key !== null && Object.prototype.hasOwnProperty.call(maps, key) ? maps[key] : undefined;
 }
 
+function percent(value: unknown, min: number, max: number, fallback: number): number{
+    return typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : fallback;
+}
+
 function readLook(stored: any, fallback: TintLook): TintLook{
-    const strength = typeof stored?.strength === "number" ? stored.strength : Number.NaN;
     return {
         color: COLOR_PATTERN.test(stored?.color) ? stored.color.toLowerCase() : fallback.color,
-        strength: Number.isFinite(strength) ? Math.min(100, Math.max(0, Math.round(strength))) : fallback.strength,
+        strength: percent(stored?.strength, 0, 100, fallback.strength),
         mode: TINT_MODES.includes(stored?.mode) ? stored.mode : fallback.mode,
+        brightness: percent(stored?.brightness, GRADE_MIN, GRADE_MAX, 100),
+        contrast: percent(stored?.contrast, GRADE_MIN, GRADE_MAX, 100),
     };
+}
+
+function lookOf({ color, strength, mode, brightness, contrast }: TintLook): TintLook{
+    return { color, strength, mode, brightness, contrast };
+}
+
+function gradeOf(look: TintLook): { brightness: number; contrast: number }{
+    return { brightness: look.brightness / 100, contrast: look.contrast / 100 };
 }
 
 function currentMap(): string | null{
@@ -192,11 +209,12 @@ class AmbientTint {
         if (!this.enabled) return;
         if (!this.filter?.isConnected || !this.style?.isConnected) this.mount();
         const look = this.look();
-        const signature = `${look.color} ${look.strength} ${look.mode}`;
+        const signature = `${look.color} ${look.strength} ${look.mode} ${look.brightness} ${look.contrast}`;
         if (signature === this.applied) return;
         this.applied = signature;
-        this.shown = look.strength > 0;
-        if (this.filter && this.shown) this.filter.innerHTML = tintPrimitives(look.color, look.strength / 100, look.mode);
+        const grade = gradeOf(look);
+        this.shown = look.strength > 0 || !isNeutral(grade);
+        if (this.filter && this.shown) this.filter.innerHTML = tintPrimitives(look.color, look.strength / 100, look.mode, grade);
         this.writeRule();
     }
 
@@ -250,6 +268,8 @@ class AmbientTint {
         const hex = element("atHex") as HTMLInputElement;
         const picker = element("atPicker") as HTMLInputElement;
         const strength = element("atStrength") as HTMLInputElement;
+        const brightness = element("atBrightness") as HTMLInputElement;
+        const contrast = element("atContrast") as HTMLInputElement;
 
         const official = new Map(OFFICIAL_MAPS.map((name) => [mapKey(name), mapLabel(name)]));
         const label = (key: string): string => {
@@ -300,20 +320,21 @@ class AmbientTint {
             picker.value = look.color;
             strength.value = String(look.strength);
             element("atStrengthValue").textContent = `${look.strength}%`;
+            brightness.value = String(look.brightness);
+            element("atBrightnessValue").textContent = `${look.brightness}%`;
+            contrast.value = String(look.contrast);
+            element("atContrastValue").textContent = `${look.contrast}%`;
             presets.forEach((preset, index) => preset.classList.toggle("active", PRESETS[index][1] === look.color));
             modes.forEach((chip, index) => chip.classList.toggle("active", TINT_MODES[index] === look.mode));
             element("atModeHint").textContent = MODES[look.mode][1];
             kute.settings.data.ambientTintConfig = config;
-            this.preview = { color: look.color, strength: look.strength, mode: look.mode };
+            this.preview = lookOf(look);
             this.refresh();
         };
 
         const change = (patch: Partial<TintLook>): void => {
             if (target === null) Object.assign(config, patch);
-            else {
-                const { color, strength: amount, mode } = ownLook(config.maps, target) ?? config;
-                config.maps[target] = { color, strength: amount, mode, ...patch };
-            }
+            else config.maps[target] = { ...lookOf(ownLook(config.maps, target) ?? config), ...patch };
             update();
         };
 
@@ -346,6 +367,10 @@ class AmbientTint {
         };
         hex.onblur = (): void => update();
         strength.oninput = (): void => change({ strength: Number(strength.value) });
+        brightness.oninput = (): void => change({ brightness: Number(brightness.value) });
+        contrast.oninput = (): void => change({ contrast: Number(contrast.value) });
+        brightness.ondblclick = (): void => change({ brightness: 100 });
+        contrast.ondblclick = (): void => change({ contrast: 100 });
 
         const controller = new AbortController();
         const close = (): void => {
