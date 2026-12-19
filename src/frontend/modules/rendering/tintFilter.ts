@@ -35,20 +35,41 @@ function matrix(rows: string[]): string{
     return `<feColorMatrix type="matrix" values="${rows.join(" ")}"/>`;
 }
 
-function scaled(slopes: number[], offsets: number[]): string{
-    const rows = slopes.map((slope, channel) => [0, 1, 2].map((column) => (column === channel ? number(slope) : "0")).join(" ") + ` 0 ${number(offsets[channel])}`);
+export interface Grade {
+    brightness: number;
+    contrast: number;
+}
+
+export const NEUTRAL_GRADE: Grade = { brightness: 1, contrast: 1 };
+
+function gradeLine(grade: Grade): [number, number]{
+    return [grade.contrast * grade.brightness, 0.5 * (1 - grade.contrast)];
+}
+
+export function isNeutral(grade: Grade): boolean{
+    return grade.brightness === 1 && grade.contrast === 1;
+}
+
+function scaled(slopes: number[], offsets: number[], grade: Grade): string{
+    const [k, o] = gradeLine(grade);
+    const rows = slopes.map((slope, channel) => [0, 1, 2].map((column) => (column === channel ? number(k * slope) : "0")).join(" ") + ` 0 ${number(k * offsets[channel] + o)}`);
     return matrix([...rows, "0 0 0 1 0"]);
 }
 
-function curves(blend: Blend, tint: number[], strength: number): string{
+function curves(blend: Blend, tint: number[], strength: number, grade: Grade): string{
+    const [k, o] = gradeLine(grade);
     const functions = ["R", "G", "B"].map((name, channel) => {
-        const values = table((backdrop) => backdrop + strength * (blend(backdrop, tint[channel]) - backdrop));
+        const values = table((backdrop) => {
+            const blended = backdrop + strength * (blend(backdrop, tint[channel]) - backdrop);
+            return Math.min(1, Math.max(0, k * blended + o));
+        });
         return `<feFunc${name} type="table" tableValues="${values}"/>`;
     });
     return `<feComponentTransfer>${functions.join("")}</feComponentTransfer>`;
 }
 
-function recolor(tint: number[], strength: number): string{
+function recolor(tint: number[], strength: number, grade: Grade): string{
+    const [k, o] = gradeLine(grade);
     const luma = tint.reduce((sum, channel, index) => sum + channel * LUMA[index], 0);
     const below = luma - Math.min(...tint);
     const above = Math.max(...tint) - luma;
@@ -58,24 +79,25 @@ function recolor(tint: number[], strength: number): string{
     const clip = `<feComponentTransfer><feFuncA type="table" tableValues="${table((light) => 0.5 + 0.5 * room(light))}"/></feComponentTransfer>`;
     const rows = tint.map((channel, row) => {
         const offset = strength * (channel - luma);
-        const weights = LUMA.map((weight, column) => number(strength * weight + (column === row ? 1 - strength : 0)));
-        return `${weights.join(" ")} ${number(2 * offset)} ${number(-offset)}`;
+        const weights = LUMA.map((weight, column) => number(k * (strength * weight + (column === row ? 1 - strength : 0))));
+        return `${weights.join(" ")} ${number(2 * k * offset)} ${number(k * -offset + o)}`;
     });
     return carry + clip + matrix([...rows, "0 0 0 0 1"]);
 }
 
-export function tintPrimitives(color: string, strength: number, mode: TintMode): string{
+export function tintPrimitives(color: string, strength: number, mode: TintMode, grade: Grade = NEUTRAL_GRADE): string{
     const tint = channels(color);
+    if (strength <= 0) return scaled([1, 1, 1], [0, 0, 0], grade);
     switch (mode){
         case "screen":
-            return scaled(tint.map((channel) => 1 - strength * channel), tint.map((channel) => strength * channel));
+            return scaled(tint.map((channel) => 1 - strength * channel), tint.map((channel) => strength * channel), grade);
         case "overlay":
-            return curves(overlay, tint, strength);
+            return curves(overlay, tint, strength, grade);
         case "soft-light":
-            return curves(softLight, tint, strength);
+            return curves(softLight, tint, strength, grade);
         case "color":
-            return recolor(tint, strength);
+            return recolor(tint, strength, grade);
         default:
-            return scaled(tint.map((channel) => 1 - strength + strength * channel), [0, 0, 0]);
+            return scaled(tint.map((channel) => 1 - strength + strength * channel), [0, 0, 0], grade);
     }
 }

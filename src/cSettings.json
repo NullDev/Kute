@@ -431,7 +431,7 @@
         "name": "Ambient Tint",
         "id": "ambientTint",
         "performance": false,
-        "description": "A colored light over the 3D picture, the HUD stays as it is. Color, blend and a tint per map are under Customize",
+        "description": "A colored light over the 3D picture, the HUD stays as it is. Color, blend, brightness, contrast and a tint per map are under Customize",
         "type": "checkbox",
         "category": "Customization",
         "defaultValue": false,

@@ -124,7 +124,9 @@
 	border-color: #fff;
 }
 
-#atStrength {
+#atStrength,
+#atBrightness,
+#atContrast {
 	width: 100%;
 	margin: 0 0 0.4em 0;
 	accent-color: #35e0e8;
@@ -194,5 +196,9 @@
 	<div class="atRow">Blend</div>
 	<div id="atModes"></div>
 	<div id="atModeHint"></div>
+	<div class="atRow">Brightness <span id="atBrightnessValue"></span></div>
+	<input type="range" id="atBrightness" min="50" max="150" step="1" title="Double-click to reset">
+	<div class="atRow">Contrast <span id="atContrastValue"></span></div>
+	<input type="range" id="atContrast" min="50" max="150" step="1" title="Double-click to reset">
 	<div id="atDone">Done</div>
 </div>
