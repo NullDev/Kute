@@ -15,7 +15,7 @@ interface AmbientTintConfig extends TintLook {
 
 const DEFAULT_LOOK: TintLook = { color: "#9b4dff", strength: 60, mode: "multiply" };
 const FILTER_ID = "kuteAmbientTint";
-const GAME_CANVAS = "body > canvas:not([id])";
+const GAME_CANVAS = "body > canvas:not([id]):not([style*=\"fixed\"])";
 const TARGETS = `${GAME_CANVAS}, #kuteMotionBlur`;
 const MAP_LABEL = "#mapInfo";
 const COLOR_PATTERN = /^#[0-9a-f]{6}$/i;
