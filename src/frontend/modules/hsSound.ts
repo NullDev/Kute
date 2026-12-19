@@ -20,11 +20,9 @@ class HsSound {
 
     toggle(enabled: boolean): void{
         if (enabled){
-            const chatList = document.querySelector("#chatList");
-            if (chatList){
-                this.observer.observe(chatList, {
-                    childList: true,
-                });
+            for (const id of ["chatList", "killFeed"]){
+                const list = document.getElementById(id);
+                if (list) this.observer.observe(list, { childList: true });
             }
             const self = this;
             window.SOUND.play = function(soundName: string, volume?: number, loop?: boolean): any{
@@ -45,7 +43,7 @@ class HsSound {
             for (const newNode of mutation.addedNodes){
                 if (!(newNode instanceof HTMLElement) || newNode.tagName !== "DIV") continue;
 
-                const messageSpan = newNode.querySelector("span.chatMsg");
+                const messageSpan = newNode.querySelector("span.chatMsg, span.killfeedMsg");
                 if (!messageSpan) continue;
 
                 const coloredSpans = messageSpan.querySelectorAll("span[style*='color:#'], span[style*='color: rgb']") as NodeListOf<HTMLElement>;
