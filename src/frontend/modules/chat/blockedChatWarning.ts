@@ -78,7 +78,7 @@ class BlockedChatWarning {
         const warning = document.createElement("span");
         warning.className = "chatMsg";
         warning.style.color = WARNING_COLOR;
-        warning.textContent = `Message not sent. Krunker blocks "${word}" in chat, nobody else saw it.`;
+        warning.textContent = `\u200EMessage not sent. Krunker blocks "${word}" in chat, nobody else saw it.\u200E`;
         item.replaceChildren(warning);
     }
 
