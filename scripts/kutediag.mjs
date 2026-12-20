@@ -2,9 +2,6 @@ import path from "node:path";
 import { inflateRawSync } from "node:zlib";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
-// bun scripts/kutediag.mjs <report.kutediag> [out dir]: unpacks a player's diagnostics report and prints the gist.
-// the file comes from someone else, so names are checked before anything gets written
-
 const [file, outArg] = process.argv.slice(2);
 if (!file){
     console.log("usage: bun scripts/kutediag.mjs <report.kutediag> [out dir]");
@@ -75,7 +72,6 @@ if (kute){
 }
 if (system){
     const { os, specs, gpuDrivers, live, runningTools } = system;
-    // windows 11 still calls itself windows 10 in the registry
     const product = Number(os?.build) >= 22000 ? String(os.product).replace("Windows 10", "Windows 11") : (os?.product ?? os?.kernel);
     console.log(`\n${product} ${os?.displayVersion ?? ""} build ${os?.build ?? specs?.osBuild}.${os?.ubr ?? ""}`);
     console.log(`cpu ${specs?.cpu?.name} (${specs?.cpu?.threads} threads), ram ${specs?.ramMb} MB, ${specs?.laptop ? "laptop" : "desktop"}${specs?.onBattery ? " on battery" : ""}`);
@@ -86,6 +82,18 @@ if (system){
     if ((runningTools ?? []).length > 0) console.log(`running: ${runningTools.join(", ")}`);
 }
 if (krunker?.page?.webgl) console.log(`\nwebgl ${krunker.page.webgl.renderer}`);
+if (krunker?.page?.mods){
+    const { lastMod, loadedName, css } = krunker.page.mods;
+    const settings = krunker.settings ?? {};
+    console.log(`mods allowed ${settings.kro_setngss_canLoadMods ?? "-"}, auto load last ${settings.kro_setngss_autoLoadLast ?? "-"}`);
+    console.log(`mod last ${lastMod ?? "none"}, loaded ${loadedName ?? "-"}, mod css ${css ? `${css.bytes} chars` : "none"}`);
+}
+if (krunker?.page?.styles){
+    /** @type {{styles: {id: string | null, source: string, bytes: number | null}[]}} */
+    const { styles } = krunker.page;
+    const foreign = styles.filter((style) => !style.id?.toLowerCase().startsWith("kute") && !(style.source.startsWith("https://krunker.io/")));
+    console.log(`stylesheets ${styles.length}, not kute or krunker.io files: ${foreign.map((style) => `${style.id ?? "-"}:${style.source === "inline" ? `${style.bytes}` : style.source}`).join(", ") || "none"}`);
+}
 const events = entries.get("events.txt")?.toString("utf8").split("\n") ?? [];
 if (events.length > 0) console.log(`\nlast events:\n${events.slice(-15).join("\n")}`);
 if (entries.has("crash_log.txt")) console.log(`\ncrash log:\n${entries.get("crash_log.txt")?.toString("utf8").trim()}`);
