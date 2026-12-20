@@ -91,8 +91,10 @@ if (krunker?.page?.mods){
 if (krunker?.page?.styles){
     /** @type {{styles: {id: string | null, source: string, bytes: number | null}[]}} */
     const { styles } = krunker.page;
-    const foreign = styles.filter((style) => !style.id?.toLowerCase().startsWith("kute") && !(style.source.startsWith("https://krunker.io/")));
-    console.log(`stylesheets ${styles.length}, not kute or krunker.io files: ${foreign.map((style) => `${style.id ?? "-"}:${style.source === "inline" ? `${style.bytes}` : style.source}`).join(", ") || "none"}`);
+    const links = styles.filter((style) => style.source !== "inline" && !style.source.startsWith("https://krunker.io/")).map((style) => style.source);
+    const named = styles.filter((style) => style.source === "inline" && style.id && !/^(kute|svelte-)/i.test(style.id)).map((style) => `${style.id} (${style.bytes})`);
+    const unnamed = styles.filter((style) => style.source === "inline" && !style.id).length;
+    console.log(`stylesheets ${styles.length}, ${unnamed} inline without id, other: ${[...links, ...named].join(", ") || "none"}`);
 }
 const events = entries.get("events.txt")?.toString("utf8").split("\n") ?? [];
 if (events.length > 0) console.log(`\nlast events:\n${events.slice(-15).join("\n")}`);
