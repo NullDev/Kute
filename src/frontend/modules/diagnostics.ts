@@ -5,6 +5,8 @@ import { highlight } from "./managers/editor";
 const HOST_FEATURE = "diagnostics";
 const KRUNKER_SETTING_PREFIX = "kro_setngss_";
 const MAX_HIGHLIGHT_CHARS = 256 * 1024;
+const MOD_URL_MAX_CHARS = 2048;
+const MOD_CSS_MAX_CHARS = 16 * 1024;
 
 interface DiagnosticsEntry {
     name: string;
@@ -35,6 +37,24 @@ function webglRenderer(): { vendor: string, renderer: string } | null{
         : null;
     gl.getExtension("WEBGL_lose_context")?.loseContext();
     return result;
+}
+
+function modPart(): Record<string, any>{
+    const css = document.getElementById("customCSS");
+    const cssText = css?.textContent ?? "";
+    const vote = document.getElementById("modVote");
+    const shown = vote !== null && vote.style.display !== "none";
+    return {
+        lastMod: (localStorage.getItem("krk_lastMod") ?? "").slice(0, MOD_URL_MAX_CHARS) || null,
+        loadedName: shown ? document.getElementById("modVoteName")?.textContent?.trim() || null : null,
+        css: css ? { bytes: cssText.length, truncated: cssText.length > MOD_CSS_MAX_CHARS, text: cssText.slice(0, MOD_CSS_MAX_CHARS) } : null,
+    };
+}
+
+function stylesPart(): { id: string | null, source: string, bytes: number | null }[]{
+    return [...document.querySelectorAll("style, link[rel~='stylesheet']")].map((node) => (node instanceof HTMLLinkElement
+        ? { id: node.id || null, source: node.href, bytes: null }
+        : { id: node.id || null, source: "inline", bytes: node.textContent?.length ?? 0 }));
 }
 
 function pagePart(): Record<string, any>{
@@ -74,6 +94,8 @@ function pagePart(): Record<string, any>{
             webgl: webglRenderer(),
             jsHeapMb: memory ? Math.round(memory.usedJSHeapSize / 1024 / 1024) : null,
             jsHeapLimitMb: memory ? Math.round(memory.jsHeapSizeLimit / 1024 / 1024) : null,
+            mods: modPart(),
+            styles: stylesPart(),
         },
     };
 }
