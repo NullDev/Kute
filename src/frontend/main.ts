@@ -200,6 +200,7 @@ Object.defineProperty(window, "gameLoaded", {
         if (data.chatLogs) import("./modules/chat/chatLogs");
         import("./modules/modDownload");
         import("./modules/search/clanSearch");
+        import("./modules/search/leaderboardSearch");
         import("./modules/ping/serverPings");
         if (data.rankedAlert) import("./modules/ranked/rankedAlert");
         if (data.hpEnemyCounter) import("./modules/overlays/hpEnemyCounter");
