@@ -1,6 +1,6 @@
 {
     "name": "kute-server",
-    "version": "1.2.2",
+    "version": "1.2.3",
     "private": "true",
     "description": "The API Server and Website for Kute",
     "keywords": ["browser-game", "cute", "krunker", "krunker-client", "krunkerio", "kute", "nulldev"],
